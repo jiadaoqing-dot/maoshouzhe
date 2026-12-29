@@ -1,0 +1,302 @@
+// Pure rules: dates, unit prices, share-text parsing, predictions, backup checks. No DOM, no storage.
+(function (root) {
+  'use strict';
+  const DAY = 86400000;
+  const pad = n => String(n).padStart(2, '0');
+  const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const today = () => ymd(new Date());
+  const isDate = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) && toDate(s) !== null && ymd(toDate(s)) === s;
+  function toDate(s) { const [y, m, d] = s.split('-').map(Number); const x = new Date(y, m - 1, d); return isNaN(x) ? null : x; }
+  const dayNo = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / DAY; };
+  const daysBetween = (a, b) => dayNo(b) - dayNo(a);
+  function addDays(s, n) { const d = toDate(s); d.setDate(d.getDate() + n); return ymd(d); }
+
+  // Units. Units of the same kind convert into each other; every other pair is not comparable.
+  const UNITS = {};
+  const def = (kind, factor, name, ...alias) => { UNITS[name] = { kind, factor, name, alias: [name, ...alias] }; };
+  def('mass', 1, '克', 'g'); def('mass', 1000, '千克', 'kg', '公斤'); def('mass', 500, '斤'); def('mass', 28.349523, '盎司', 'oz'); def('mass', 453.59237, '磅', 'lb');
+  def('volume', 1, '毫升', 'ml'); def('volume', 1000, '升', 'l');
+  def('length', 1, '米', 'm'); def('length', .01, '厘米', 'cm');
+  for (const u of ['抽', '张', '片', '粒', '颗', '枚', '个', '只', '块', '条', '支', '节', '卷', '瓶', '罐', '包', '袋', '盒', '提', '箱']) def(u, 1, u);
+  UNITS['支'].alias.push('根');
+  const PER = { mass: [100, '100克'], volume: [100, '100毫升'], length: [1, '米'] };
+  const perOf = kind => PER[kind] || [1, kind];
+  // What a pack holds is the finer unit: 24包×110抽 is counted in 抽.
+  const COARSE = ['箱', '提', '盒', '袋', '包', '罐', '瓶', '卷', '支', '条', '块', '个', '只'];
+  const rank = u => { const i = COARSE.indexOf(u); return i < 0 ? 99 : i; };
+  const ALIAS = new Map(Object.values(UNITS).flatMap(u => u.alias.map(a => [a, u.name])));
+  const UNIT_RE = [...ALIAS.keys()].sort((a, b) => b.length - a.length).join('|');
+
+  const half = s => String(s == null ? '' : s).replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  // "110", "24×110", "24*110" → number, or null
+  function parseAmount(s) {
+    const t = half(s).replace(/[,，\s]/g, '');
+    if (!/^\d+(\.\d+)?([*xX×✕]\d+(\.\d+)?)*$/.test(t)) return null;
+    const v = t.split(/[*xX×✕]/).reduce((a, b) => a * Number(b), 1);
+    return v > 0 && isFinite(v) ? Math.round(v * 1e6) / 1e6 : null;
+  }
+  function parsePrice(s) {
+    const t = half(s).replace(/[¥￥,，\s元]/g, '');
+    return /^\d+(\.\d+)?$/.test(t) && Number(t) < 1e8 ? Number(t) : null;
+  }
+  // Finds "110抽*24包", "24包×110抽", "3kg", "500ml*2" in a product name
+  const NOT_WORD = '(?![a-wyz]|x(?!\\s*\\d))';   // "100gb" is no 100 g, but the x in "500mlx2" multiplies
+  function findAmount(name) {
+    const num = '\\d+(?:\\.\\d+)?';
+    const part = `(${num})\\s*(${UNIT_RE})${NOT_WORD}(?:\\s*[/／每]\\s*(?:${UNIT_RE}))?`;
+    const re = new RegExp(`${part}(?:\\s*[*xX×✕]\\s*${num}\\s*(?:(?:${UNIT_RE})${NOT_WORD}(?:\\s*[/／]\\s*(?:${UNIT_RE}))?)?)*`, 'gi');
+    let best = null;
+    for (const m of String(name).matchAll(re)) {
+      const nums = [], units = [];
+      for (const p of m[0].split(/[*xX×✕]/)) {
+        const q = p.trim().match(new RegExp(`^(${num})\\s*(${UNIT_RE})?`, 'i'));
+        if (!q) continue;
+        nums.push(q[1]); if (q[2]) units.push(ALIAS.get(q[2].toLowerCase()) || q[2]);
+      }
+      const unit = units.reduce((a, b) => rank(b) > rank(a) ? b : a);
+      const c = { amount: nums.join('×'), unit, parts: nums.length, r: rank(unit) };
+      if (!best || c.parts > best.parts || (c.parts === best.parts && c.r > best.r)) best = c;
+    }
+    return best && { amount: best.amount, unit: best.unit };
+  }
+
+  function unitPrice(rec) {
+    const u = rec && UNITS[rec.unit];
+    if (!u || !(rec.amount > 0) || !(rec.total >= 0)) return null;
+    const [n, label] = perOf(u.kind);
+    return { kind: u.kind, value: rec.total / (rec.amount * u.factor) * n, per: label };
+  }
+  const latest = link => link.history[link.history.length - 1];
+  // Links in groups of comparable units, each sorted from cheap to expensive
+  function compare(links) {
+    const groups = new Map(), rest = [];
+    for (const link of links) {
+      const up = unitPrice(latest(link));
+      if (!up) { rest.push(link); continue; }
+      if (!groups.has(up.kind)) groups.set(up.kind, { kind: up.kind, per: up.per, rows: [] });
+      groups.get(up.kind).rows.push({ link, value: up.value });
+    }
+    const list = [...groups.values()].sort((a, b) => b.rows.length - a.rows.length);
+    for (const g of list) {
+      g.rows.sort((a, b) => a.value - b.value);
+      for (const r of g.rows) r.cheapest = g.rows.length > 1 && r.value - g.rows[0].value < 1e-9;
+    }
+    return { groups: list, rest, mixed: list.length > 1 };
+  }
+  function change(prev, cur) {
+    const a = unitPrice(prev), b = unitPrice(cur);
+    if (!a && !b) return moved(prev.total, cur.total, null);
+    if (!a || !b || a.kind !== b.kind) return { dir: 'na' };
+    return moved(a.value, b.value, b.per);
+  }
+  function moved(a, b, per) {
+    const d = b - a;
+    return { dir: Math.abs(d) < 1e-9 ? 'same' : d > 0 ? 'up' : 'down', diff: Math.abs(d), pct: a > 0 ? Math.abs(d) / a * 100 : null, per };
+  }
+  const trend = link => link.history.length < 2 ? null : change(link.history[link.history.length - 2], latest(link));
+  function money(v) {
+    if (v >= 1 || v === 0) return '¥' + v.toFixed(2).replace(/\.00$/, '');
+    return '¥' + v.toFixed(v >= .1 ? 3 : 4).replace(/(\.\d\d\d*?)0+$/, '$1');
+  }
+
+  // Shopping apps' share text
+  const PLATFORMS = [['淘宝', /淘宝|(^|\.)(tb\.cn|taobao\.com)$/], ['天猫', /天猫|(^|\.)tmall\.(com|hk)$/], ['京东', /京东|(^|\.)(jd\.com|jd\.hk|3\.cn)$/],
+    ['拼多多', /拼多多|(^|\.)(yangkeduo\.com|pinduoduo\.com|pdd\.cn)$/], ['抖音', /抖音|(^|\.)(douyin\.com|jinritemai\.com)$/], ['小红书', /小红书|(^|\.)(xiaohongshu\.com|xhslink\.com)$/],
+    ['1688', /1688/], ['唯品会', /唯品会|(^|\.)vip\.com$/], ['苏宁', /苏宁|(^|\.)suning\.com$/], ['闲鱼', /闲鱼|(^|\.)goofish\.com$/], ['快手', /快手|(^|\.)kuaishou\.com$/],
+    ['亚马逊', /亚马逊|(^|\.)(amazon\.[a-z.]+|amzn\.(to|asia|eu)|a\.co)$/]];
+  const URL_RE = /https?:\/\/[^\s<>"'“”‘’「」『』【】《》（），。！？、；：\u4e00-\u9fff]+/i;
+  function hostOf(url) { try { return new URL(url).hostname.toLowerCase(); } catch { return ''; } }
+  function safeUrl(s) {
+    let t = String(s || '').trim(); if (!t) return '';
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(t) && /^[\w-]+(\.[\w-]+)+([/?#]|$)/.test(t)) t = 'https://' + t;
+    try { const u = new URL(t); return /^https?:$/.test(u.protocol) && u.hostname ? u.href : ''; } catch { return ''; }
+  }
+  function findPlatform(url, text) {
+    const h = hostOf(url);
+    for (const [n, re] of PLATFORMS) if (h && re.test(h)) {
+      if (n === '淘宝' && /【天猫/.test(text)) return '天猫';
+      return n;
+    }
+    for (const m of String(text).matchAll(/【([^】]{1,8})】/g)) for (const [n, re] of PLATFORMS) if (re.test(m[1])) return n;
+    return '';
+  }
+  function findPrice(text) {
+    const t = text.replace(/[￥¥][A-Za-z0-9]{6,}[￥¥]/g, ' ');       // 口令, not a price
+    const n = '(\\d{1,7}(?:\\.\\d{1,2})?)(?![\\d.]*[%折])';
+    for (const re of [
+      new RegExp(`(?:到手价?|券后价?|实付|拼单价?|活动价|秒杀价|现价|售价|价格|仅需|只要|单价)[^\\d\\n¥￥]{0,4}[¥￥]?\\s*${n}`),
+      new RegExp(`(?<!满|减|省|返|券|立减|优惠)[¥￥]\\s*${n}(?![A-Za-z])`),
+      new RegExp(`(?<![满减省返券惠\\d.])${n}\\s*(?:元|块钱)(?!券|红包|优惠|减)`)]) {
+      const m = t.match(re); if (m) return Number(m[1]);
+    }
+    return null;
+  }
+  function parseShare(text) {
+    const src = String(text || '').trim();
+    const m = src.match(URL_RE);
+    const url = m ? safeUrl(m[0].replace(/[.,;:!?)\]]+$/, '')) : '';
+    const platform = findPlatform(url, src);
+    let name = '';
+    const quoted = [...src.matchAll(/[「『]([^」』]{2,})[」』]/g)].map(x => x[1]).sort((a, b) => b.length - a.length)[0];
+    if (quoted) name = quoted;
+    else {
+      const t = src.replace(new RegExp(URL_RE.source, 'gi'), '\n')
+        .replace(/[￥¥][A-Za-z0-9]{6,}[￥¥]/g, '\n')
+        .replace(/【([^】]*)】/g, (all, c) => PLATFORMS.some(p => p[1].test(c)) || /包邮|退货|赔|验货|运费险|分享/.test(c) ? '\n' : all)
+        .replace(/(点击|戳|打开|复制|长按|快来|我在|我发现|我正在|去看看|搜索直接|直接打开|淘宝搜|或者|假一赔|七天|7天无理由|先用后付)[^\n，。！]*[，。！]?/g, '\n')
+        .replace(/(?:到手价?|券后价?|实付|拼单价?|活动价|秒杀价|现价|售价|价格|仅需|只要)?[:：\s]*[¥￥]\s*\d+(\.\d+)?/g, '\n')
+        .replace(/(?:到手价?|券后价?|实付|拼单价?|活动价|秒杀价|现价|售价|价格|仅需|只要)[:：\s]*\d+(\.\d+)?\s*元?/g, '\n')
+        .replace(/(^|\s)[A-Z]{1,3}\d{2,5}(?=\s|$)/g, '\n');
+      name = t.split(/\n/).map(clean).filter(s => s.length > 1).sort((a, b) => b.length - a.length)[0] || '';
+    }
+    name = clean(name).slice(0, 80);
+    const a = findAmount(name);
+    return { name, url, platform, total: findPrice(src), amount: a ? a.amount : '', unit: a ? a.unit : '' };
+  }
+  const clean = s => s.replace(/\s+/g, ' ').replace(/^[\s，。,.!！:：;；\-—|]+|[\s，。,.!！:：;；\-—|]+$/g, '');
+
+  // How long one piece lasts: total days in use / pieces finished, over the last five known periods.
+  // A period runs from the start of use to the day it ran out; without a start, from the previous finish.
+  function usagePace(item) {
+    const log = item.log.slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+    if (log.length < 2) return null;
+    const spans = [];
+    log.forEach((e, i) => {
+      const from = e.start || (i ? log[i - 1].date : '');
+      if (from && from <= e.date) spans.push(daysBetween(from, e.date));
+    });
+    const s = spans.slice(-5), sum = s.reduce((a, b) => a + b, 0);
+    return sum > 0 ? sum / s.length : null;
+  }
+  // next: this piece runs out; out: the whole stock does
+  function predict(item) {
+    if (item.qty <= 0) return null;
+    const pace = usagePace(item);
+    if (pace) {
+      const last = item.log.reduce((a, e) => e.date > a ? e.date : a, '');
+      const base = item.startDate || (item.buyDate > last ? item.buyDate : last);
+      return { auto: true, pace, next: addDays(base, Math.max(1, Math.round(pace))), out: addDays(base, Math.max(1, Math.round(pace * item.qty))) };
+    }
+    return item.manualDate ? { auto: false, next: item.manualDate, out: item.manualDate } : null;
+  }
+  function alerts(item, now, lead) {
+    const a = [];
+    if (item.rebuy === 'want') a.push({ type: 'buy', date: '' });
+    else if (item.qty <= 0 && item.rebuy !== 'no') a.push({ type: 'out', date: '' });
+    if (item.qty > 0) {
+      if (item.expDate) { const d = daysBetween(now, item.expDate); if (d < 0) a.push({ type: 'expired', date: item.expDate, days: d }); else if (d <= lead.exp) a.push({ type: 'expiring', date: item.expDate, days: d }); }
+      const p = predict(item);
+      if (p) { const d = daysBetween(now, p.out); if (d <= lead.low) a.push({ type: 'low', date: p.out, days: d }); }
+    }
+    return a;
+  }
+
+  // What a system notification may say from today on; earlier dates already show inside the app
+  function reminders(items, now, lead) {
+    const out = [], md = s => `${+s.slice(5, 7)}月${+s.slice(8)}日`;
+    const add = (x, type, when, text) => { if (when >= now) out.push({ key: `${type}:${x.id}:${when}`, item: x.id, date: when, text }); };
+    for (const x of items) {
+      if (x.demo || x.qty <= 0) continue;
+      const p = predict(x);
+      if (p) { const early = addDays(p.out, -lead.low); if (early >= now) add(x, 'low', early, `${x.name}快用完了，大约${md(p.out)}`); else add(x, 'last', p.out, `${x.name}今天差不多用完了`); }
+      if (x.expDate) { add(x, 'exp', addDays(x.expDate, -lead.exp), `${x.name}快过期了，${md(x.expDate)}到期`); if (lead.exp) add(x, 'end', x.expDate, `${x.name}今天到期`); }
+    }
+    return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  }
+
+  function finish(item, date, id) {
+    const e = { id, date, start: item.startDate && item.startDate <= date ? item.startDate : '', was: { startDate: item.startDate, rebuy: item.rebuy, manualDate: item.manualDate } };
+    item.qty = Math.max(0, item.qty - 1);
+    item.startDate = item.qty > 0 ? date : '';
+    if (!item.qty) item.manualDate = '';
+    e.now = { startDate: item.startDate, manualDate: item.manualDate };
+    item.log.push(e);
+    return e;
+  }
+  // Newest first, as the item page lists them; of one day, the one recorded last comes first
+  const newestFirst = log => log.map((e, i) => [e, i]).sort(([a, i], [b, j]) => a.date < b.date ? 1 : a.date > b.date ? -1 : j - i).map(p => p[0]);
+  // Takes a record back (without an id the one listed first); anything changed since then (a restock, an edit) stays
+  function undoFinish(item, id) {
+    const e = id ? item.log.find(y => y.id === id) : newestFirst(item.log)[0]; if (!e) return;
+    const last = e === item.log[item.log.length - 1]; item.log.splice(item.log.indexOf(e), 1);
+    item.qty += 1;
+    if (item.startDate === e.now.startDate) item.startDate = e.was.startDate;
+    if (item.manualDate === e.now.manualDate) item.manualDate = e.was.manualDate;
+    if (last) item.rebuy = e.was.rebuy;
+  }
+  function moveFinish(item, e, date) {
+    if (item.startDate && item.startDate === e.now.startDate && e === item.log[item.log.length - 1]) item.startDate = e.now.startDate = date;
+    e.date = date;
+    if (e.start > date) e.start = '';
+  }
+
+  // A backup is a file from outside: keep only known fields of the right type
+  const str = (v, n = 200) => typeof v === 'string' ? v.slice(0, n) : '';
+  const date = v => isDate(v) ? v : '';
+  const num = (v, d) => typeof v === 'number' && isFinite(v) && v >= 0 ? v : d;
+  const days = (v, d) => Math.min(365, Math.round(num(v, d)));
+  const key = v => typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : null;
+  const arr = v => Array.isArray(v) ? v : [];
+  function readBackup(text) {
+    let j; try { j = JSON.parse(text); } catch { throw new Error('这不是备份文件，或者文件已经损坏。'); }
+    if (!j || j.app !== 'home-stash' || !Array.isArray(j.boxes) || !Array.isArray(j.items)) throw new Error('这不是猫收着的备份文件。');
+    if (j.version > 1) throw new Error('这个备份来自更新的版本，请先更新 app。');
+    const photos = arr(j.photos).filter(p => p && key(p.id) && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(p.data) && (p.data.length - p.data.indexOf(',') - 1) % 4 === 0).map(p => ({ id: p.id, data: p.data }));
+    const has = new Set(photos.map(p => p.id));
+    const boxes = arr(j.boxes).filter(b => b && key(b.id)).map((b, i) => ({ id: b.id, name: str(b.name, 20) || '没名字的盒子', order: num(b.order, i), look: num(b.look, 0) % 3 | 0, demo: b.demo === true }));
+    const ids = new Set(boxes.map(b => b.id));
+    const items = arr(j.items).filter(x => x && key(x.id)).map(x => ({
+      id: x.id, boxId: ids.has(x.boxId) ? x.boxId : '', name: str(x.name, 80) || '没名字的东西', photo: has.has(x.photo) ? x.photo : '',
+      place: str(x.place), spec: str(x.spec), qty: Math.min(9999, Math.floor(num(x.qty, 1))), price: x.price == null ? null : num(x.price, null),
+      buyDate: date(x.buyDate), startDate: date(x.startDate), expDate: date(x.expDate), manualDate: date(x.manualDate),
+      rebuy: ['want', 'no'].includes(x.rebuy) ? x.rebuy : '', created: num(x.created, 0), demo: x.demo === true,
+      log: arr(x.log).filter(e => e && isDate(e.date)).map((e, i) => {
+        const was = e.was || {}, now = e.now || {};
+        return { id: key(e.id) || 'u' + i, date: e.date, start: date(e.start), was: { startDate: date(was.startDate), rebuy: ['want', 'no'].includes(was.rebuy) ? was.rebuy : '', manualDate: date(was.manualDate) }, now: { startDate: date(now.startDate), manualDate: date(now.manualDate) } };
+      }),
+      links: arr(x.links).filter(l => l && key(l.id)).map(l => ({
+        id: l.id, platform: str(l.platform, 20), title: str(l.title, 80), url: safeUrl(str(l.url, 4000)),
+        history: arr(l.history).filter(h => h && isDate(h.date) && num(h.total, null) !== null).map(h => ({ date: h.date, total: h.total, amount: num(h.amount, null) || null, unit: UNITS[h.unit] ? h.unit : '' }))
+      })).filter(l => l.history.length)
+    }));
+    if (items.some(x => !x.boxId)) {
+      const b = { id: 'box-lost', name: '捡回来的', order: 999, look: 0, demo: false };
+      if (!ids.has(b.id)) boxes.push(b);
+      items.forEach(x => { x.boxId = x.boxId || b.id; });
+    }
+    const s = j.settings || {};
+    return { boxes, items, photos, settings: { theme: ['cream', 'pink', 'matcha'].includes(s.theme) ? s.theme : 'cream', cat: ['a', 'b', 'c', 'd'].includes(s.cat) ? s.cat : 'b', low: days(s.low, 7), exp: days(s.exp, 14) }, exported: date(j.exported) };
+  }
+
+  // Adds a backup to what is here without losing either side. Same record: kept once. Changed on one side: mine stays, the
+  // backup's comes in beside it. Untouched examples give way. Boxes of one name become one.
+  const COPY = '（备份里的）';
+  function merge(mine, b, uid) {
+    const clean = readBackup(JSON.stringify({ app: 'home-stash', version: 1, boxes: mine.boxes, items: mine.items })).items.map((x, i) => ({ ...x, photo: mine.items[i].photo }));
+    const sig = x => JSON.stringify({ ...x, id: '', boxId: '', photo: '' });
+    const here = new Map(clean.map(x => [x.id, x])), sigs = new Set(clean.map(sig)), usedPhotos = new Set(clean.map(x => x.photo));
+    const out = { boxes: [], items: [], photos: [], dropPhotos: [], both: 0 }, target = new Map(), data = new Map(b.photos.map(p => [p.id, p.data]));
+    for (const x of b.items) {
+      const m = here.get(x.id), n = { ...x };
+      if (m) {
+        if (x.demo || (sig(m) === sig(x) && (!x.photo || x.photo === m.photo))) continue;
+        if (!m.demo) { n.id = uid(); n.name = x.name.slice(0, 80 - COPY.length) + COPY; if (sigs.has(sig(n))) continue; out.both++; }
+        else if (m.photo && m.photo !== n.photo) out.dropPhotos.push(m.photo);
+      }
+      if (n.photo) { if (usedPhotos.has(n.photo) && !(m && m.demo && m.photo === n.photo)) n.photo = uid(); usedPhotos.add(n.photo); out.photos.push({ id: n.photo, data: data.get(x.photo) }); }
+      out.items.push(n);
+    }
+    const need = new Set(out.items.map(x => x.boxId)); let order = Math.max(-1, ...mine.boxes.map(x => x.order));
+    for (const x of b.boxes) {
+      const m = mine.boxes.find(y => y.id === x.id) || mine.boxes.concat(out.boxes).find(y => y.name === x.name);
+      target.set(x.id, m ? m.id : x.id);
+      if (!m && (!x.demo || need.has(x.id))) out.boxes.push({ ...x, order: ++order });
+    }
+    out.items.forEach(x => { x.boxId = target.get(x.boxId); });
+    return out;
+  }
+
+  const api = { today, isDate, addDays, daysBetween, UNITS, parseAmount, parsePrice, findAmount, unitPrice, latest, compare, change, trend, money, safeUrl, parseShare, usagePace, predict, alerts, reminders, finish, undoFinish, moveFinish, newestFirst, readBackup, merge };
+  root.Logic = api;
+  if (typeof module !== 'undefined') module.exports = api;
+})(typeof self !== 'undefined' ? self : globalThis);
