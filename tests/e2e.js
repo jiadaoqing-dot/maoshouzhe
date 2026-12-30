@@ -1,0 +1,163 @@
+// Walks through every feature on a phone-sized screen. node tests/e2e.js  (needs Playwright; serves the app itself)
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
+const root = path.join(__dirname, '..'), out = process.env.SHOTS || '';
+const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+let down = false;
+const srv = http.createServer((q, r) => { if (down) return q.socket.destroy(); let f = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (/[\\/]$/.test(f)) f += 'index.html'; fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': type[path.extname(f)] || 'text/plain' }); r.end(b); }); });
+const L = require('../js/logic.js');
+let fails = 0;
+(async () => {
+  await new Promise(r => srv.listen(0, r)); const base = `http://localhost:${srv.address().port}/`;
+  const b = await chromium.launch();
+  const T = async (name, fn, o = {}) => {
+    const c = await b.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, locale: 'zh-CN', acceptDownloads: true, reducedMotion: 'reduce', serviceWorkers: 'block', ...o });
+    const p = await c.newPage(), errs = [], ext = []; p.setDefaultTimeout(8000);
+    p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text())); p.on('request', r => { if (!/^(http:\/\/localhost|blob:|data:)/.test(r.url())) ext.push(r.url()); });
+    const h = {
+      p, c, tap: s => p.locator(s).first().tap(), btn: t => p.getByRole('button', { name: t }).last().tap(), txt: s => p.locator(s).first().innerText(),
+      has: t => p.getByText(t).first().waitFor(), go: x => p.goto(base + '#' + x), shot: n => out && p.waitForTimeout(350).then(() => p.screenshot({ path: `${out}/${n}.png` })),
+      item: name => p.evaluate(n => DB.all('items').then(a => a.find(x => x.name === n)), name)
+    };
+    try { await p.goto(base); await p.waitForSelector('.bx'); if (name === 'boxes') await h.shot('home'); await fn(h); assert.deepStrictEqual(errs, []); assert.deepStrictEqual(ext, []); console.log('ok  ', name); }
+    catch (e) { fails++; console.log('FAIL', name, '\n    ', e.message.split('\n').slice(0, 9).join('\n     '), errs); if (out) await p.screenshot({ path: `${out}/fail-${name}.png` }).catch(() => {}); }
+    await c.close();
+  };
+  await Promise.all([
+    T('boxes', async h => {
+      await h.btn('新盒子'); await h.btn('好了'); await h.has('盒子要有个名字'); await h.p.fill('#b-name', '药箱'); await h.btn('好了'); await h.p.getByRole('button', { name: '药箱，0件' }).tap(); await h.has('猫先住下了'); await h.shot('box-empty');
+      await h.btn('改名或删除盒子'); await h.btn('改名字'); await h.p.fill('#b-name', '急救箱'); await h.btn('好了'); await h.has('急救箱');
+      await h.btn('改名或删除盒子'); await h.btn('删除盒子'); await h.tap('dialog button[data-v=all]'); await h.p.waitForSelector('.bx'); assert.equal(await h.p.locator('.bx').count(), 3);
+      await h.go('box-demo-box0'); await h.shot('box'); await h.btn('改名或删除盒子'); await h.btn('删除盒子'); await h.btn('搬到别的盒子'); await h.btn('厨房'); await h.p.getByRole('button', { name: /^厨房，6件/ }).waitFor();
+      await h.go('box-demo-box2'); await h.btn('改名或删除盒子'); await h.btn('删除盒子'); await h.btn('连2件东西一起删掉'); await h.p.waitForFunction(() => document.querySelectorAll('.bx').length === 1);
+      assert.equal(await h.p.evaluate(() => DB.all('photos').then(a => a.length)), 6);
+    }),
+    T('add item with only a name, then photo and all fields', async h => {
+      await h.btn('收进来'); await h.btn('自己填'); await h.btn('收好'); await h.has('先给它起个名字'); await h.shot('form');
+      await h.p.fill('#f-name', '<b>创可贴</b>'); await h.btn('收好'); await h.has('还不知道什么时候会用完'); assert.equal(await h.txt('h1'), '<b>创可贴</b>');
+      await h.btn('编辑'); await h.p.fill('#f-price', 'abc'); await h.btn('保存'); await h.has('价格要填数字');
+      await h.p.fill('#f-price', '12.5'); await h.p.fill('#f-place', '抽屉'); await h.p.fill('#f-spec', '100片'); await h.p.fill('#f-buy', '2026-01-02'); await h.p.fill('#f-start', '2026-01-03'); await h.p.fill('#f-exp', '2030-02-03'); await h.tap('[data-step="1"]');
+      await h.p.locator('input[aria-label=从相册选]').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: await h.p.evaluate(async () => { const c = document.createElement('canvas'); c.width = 3000; c.height = 2000; const g = c.getContext('2d'); for (let i = 0; i < 4000; i++) { g.fillStyle = `hsl(${i % 360} 70% 50%)`; g.fillRect(Math.random() * 3000, Math.random() * 2000, 90, 90); } return c.toDataURL().split(',')[1]; }).then(s => Buffer.from(s, 'base64')) });
+      await h.p.waitForSelector('#f-prev img[src^=data]'); await h.btn('保存'); await h.has('¥12.50');
+      const x = await h.item('<b>创可贴</b>'); assert.deepEqual([x.qty, x.price, x.place, x.spec, x.buyDate, x.startDate, x.expDate], [2, 12.5, '抽屉', '100片', '2026-01-02', '2026-01-03', '2030-02-03']);
+      const ph = await h.p.evaluate(id => DB.get('photos', id).then(async q => { const i = await createImageBitmap(new Blob([q.buf])); return [i.width, i.height, q.type, q.buf.byteLength]; }), x.photo);
+      assert.deepEqual(ph.slice(0, 3), [1080, 720, 'image/jpeg']); assert(ph[3] < 5e5, 'size ' + ph[3]);
+      await h.p.reload(); await h.p.waitForFunction(() => document.querySelector('.pic img')?.naturalWidth === 1080);
+      await h.btn('编辑'); await h.p.fill('#f-name', '改了一半'); await h.btn('关闭'); await h.btn('继续填'); assert.equal(await h.p.inputValue('#f-name'), '改了一半'); await h.btn('关闭'); await h.btn('不要了'); await h.p.waitForFunction(() => !document.querySelector('dialog'));
+      await h.btn('删除'); await h.p.locator('dialog button[data-v=y]').tap(); await h.p.waitForSelector('.list'); assert.equal(await h.item('<b>创可贴</b>'), undefined); assert.equal(await h.p.evaluate(id => DB.get('photos', id), x.photo), undefined);
+    }),
+    T('used up, date, undo, buy again', async h => {
+      await h.go('item-demo-i5'); await h.btn('用完了'); await h.has('还剩1份'); await h.shot('used'); assert.equal((await h.item('牛奶')).qty, 1); assert.equal((await h.item('牛奶')).log[0].date, L.today());
+      await h.btn('点错了，撤销'); await h.has('又叼回来了'); let x = await h.item('牛奶'); assert.deepEqual([x.qty, x.log.length, x.startDate], [2, 0, L.addDays(L.today(), -1)]);
+      await h.btn('用完了'); const y = L.addDays(L.today(), -1); await h.p.fill('#u-date', y); await h.btn('先不买'); await h.p.waitForFunction(() => !document.querySelector('dialog')); x = await h.item('牛奶'); assert.deepEqual([x.log[0].date, x.startDate, x.rebuy], [y, y, 'no']);
+      await h.btn('用完了'); await h.has('最后一份用完了'); await h.btn('要，提醒我买'); await h.has('已经放进“该买了”'); await h.has('平时一份大约用1天'); await h.shot('out');
+      await h.btn('撤销上次'); await h.p.getByRole('button', { name: '用完了', exact: true }).waitFor(); assert.equal((await h.item('牛奶')).qty, 1); await h.btn('用完了'); await h.btn('要，提醒我买'); await h.p.waitForFunction(() => !document.querySelector('dialog'));
+      await h.go('remind'); await h.has('牛奶'); await h.p.getByRole('button', { name: /牛奶/ }).tap(); await h.btn('买回来了'); await h.tap('[data-step="1"]'); await h.p.fill('#r-price', '14.9'); await h.btn('放回盒子'); await h.has('现在有2份'); x = await h.item('牛奶'); assert.deepEqual([x.qty, x.price, x.rebuy, x.startDate, x.expDate], [2, 14.9, '', L.today(), '']);
+      await h.btn('改这条记录的日期'); await h.p.fill('#g-date', '2099-01-01'); await h.btn('保存'); await h.has('不能晚于今天'); await h.p.fill('#g-date', L.addDays(y, -3)); await h.btn('保存'); await h.p.waitForFunction(() => !document.querySelector('dialog'));
+    }),
+    T('reduce by hand and undo', async h => {
+      const q = () => h.txt('.left dd'), less = h.p.getByRole('button', { name: '手动减少一份' }), back = h.p.getByRole('button', { name: '撤销刚才的减少' }), is = n => h.p.waitForFunction(n => document.querySelector('.left dd').textContent === n, n);
+      await h.go('item-demo-i5'); await is('2'); const before = await h.item('牛奶'); assert.equal(await back.count(), 0); await h.shot('reduce-before');
+      const at = await less.boundingBox(); assert(at.width >= 44 && at.height >= 44);
+      await less.tap(); await is('1'); assert.deepEqual(await h.item('牛奶'), { ...before, qty: 1 }); assert.equal(await h.p.locator('dialog').count(), 0); await h.has('不算用完'); await h.shot('reduce');
+      assert.deepEqual(await less.boundingBox(), at); const u = await back.boundingBox(); assert(u.width >= 44 && u.height >= 44);
+      await less.tap(); await is('0'); assert.deepEqual(await h.item('牛奶'), { ...before, qty: 0, startDate: '' }); assert(await less.isDisabled()); await h.has('已经没有库存了'); await h.has('用光了'); await h.has('还没有用完过'); await h.p.getByRole('button', { name: '买回来了' }).waitFor(); await h.shot('reduce-zero');
+      await back.tap(); await is('1'); await back.tap(); await is('2'); assert.deepEqual(await h.item('牛奶'), before); assert.equal(await back.count(), 0);
+      await less.tap(); await is('1'); await h.btn('用完了'); await h.btn('先不买'); await h.p.waitForFunction(() => !document.querySelector('dialog')); assert.equal(await q(), '0'); assert.equal(await back.count(), 0); assert.equal((await h.item('牛奶')).log.length, 1);
+      await h.go('home'); await h.btn('清空示例'); await h.p.locator('dialog button[data-v=y]').tap(); await h.has('现在都是你的地盘'); assert.equal(await h.item('牛奶'), undefined);
+    }),
+    T('prices: sort, mixed units, new price, history, edit, delete', async h => {
+      await h.go('item-demo-i3'); await h.has('单位不一样，没法放在一起比'); assert.equal(await h.p.locator('.best').count(), 1); assert.match(await h.txt('.best'), /示例店乙/);
+      const a = h.p.locator('.best a'); assert.deepEqual([await a.getAttribute('href'), await a.getAttribute('target'), await a.getAttribute('rel')], ['https://example.com/2', '_blank', 'noopener noreferrer']);
+      const card = h.p.locator('.lk', { hasText: '示例店甲' }); await card.getByText('改价格').tap(); await h.btn('记下新价格'); await h.has('总价要填数字'); await h.p.fill('#l-total', '19.9'); await h.has('¥1.99/卷'); await h.btn('记下新价格'); await h.has('降价了'); assert.match(await h.txt('.best'), /示例店甲[^]*降了/);
+      await card.getByRole('button', { name: '历史和编辑' }).tap(); assert.equal(await h.p.locator('dialog .hist li').count(), 3); await h.shot('history'); await h.btn('编辑链接'); await h.p.fill('#l-total', '21'); await h.btn('保存'); await h.has('总价 ¥21'); assert.equal((await h.item('卷纸')).links[0].history.length, 3);
+      await h.p.locator('.lk', { hasText: '示例店丙' }).getByRole('button', { name: '历史和编辑' }).tap(); await h.btn('删除链接'); await h.p.locator('dialog button[data-v=y]').tap(); await h.p.waitForFunction(() => !document.body.innerText.includes('没法放在一起比')); assert.equal(await h.p.locator('.lk').count(), 2);
+    }),
+    T('paste share text into a new and an existing item', async h => {
+      await h.btn('收进来'); await h.btn('粘贴购物分享'); await h.btn('拆开看看'); await h.has('先把分享文字粘贴进来');
+      await h.p.fill('#p-text', '【淘宝】假一赔四 https://m.tb.cn/h.7XyZabc?tk=Ab12Cd34 HU926 「云朵软抽纸 110抽*24包」到手价49.9元\n点击链接直接打开'); await h.btn('拆开看看'); await h.has('猫拆出了这些');
+      const v = i => h.p.inputValue(i); assert.deepEqual([await v('#l-name'), await v('#l-plat'), await v('#l-total'), await v('#l-amount'), await v('#l-unit'), await v('#l-url')], ['云朵软抽纸 110抽*24包', '淘宝', '49.9', '110×24', '抽', 'https://m.tb.cn/h.7XyZabc?tk=Ab12Cd34']); await h.has('¥0.0189/抽'); await h.shot('check');
+      await h.btn('保存'); await h.has('买回来了'); assert.equal((await h.item('云朵软抽纸 110抽*24包')).links.length, 1);
+      await h.go('item-demo-i2'); await h.btn('加链接'); await h.p.fill('#p-text', '【京东】https://3.cn/2abc 「牙膏 120g*3支」'); await h.btn('拆开看看'); await h.has('价格没找到'); await h.btn('保存'); await h.has('总价要填数字'); await h.p.fill('#l-total', '36'); await h.btn('保存'); await h.has('¥10/100克'.slice(0, 3)); assert.equal((await h.item('牙膏')).links[0].history[0].amount, 360);
+      await h.btn('加链接'); await h.btn('不粘贴，自己填'); await h.p.fill('#l-url', 'javascript:alert(1)'); await h.p.fill('#l-total', '5'); await h.btn('保存'); await h.has('链接看起来不对'); await h.p.fill('#l-url', ''); await h.btn('保存'); await h.has('没填规格数量'); assert.equal(await h.p.locator('.best').count(), 0);
+    }),
+    T('reminders and prediction', async h => {
+      await h.go('item-demo-i1'); await h.has('按你的速度，一份大约用'); assert.match(await h.txt('main'), /47天/);
+      await h.go('item-demo-i8'); await h.btn('我来填一个日期'); await h.p.fill('#m-date', L.addDays(L.today(), 2)); await h.btn('记下'); await h.has('大约2天后用完'); await h.go('remind'); await h.has('五号电池');
+      await h.go('set'); await h.p.selectOption('#low', '3'); await h.go('remind'); await h.p.waitForFunction(() => !document.body.innerText.includes('猫罐头')); await h.has('五号电池');
+    }),
+    T('backup with photos into an empty device, clear examples', async h => {
+      await h.go('set'); await h.btn('抹茶绿'); await h.btn('纸箱猫'); await h.shot('matcha-set');
+      const [d] = await Promise.all([h.p.waitForEvent('download'), h.btn('导出备份')]); const file = await d.path(), j = JSON.parse(fs.readFileSync(file)); assert.equal(j.photos.length, 8); assert.match(d.suggestedFilename(), /^maoshouzhe-\d{4}-\d\d-\d\d\.json$/);
+      const before = await h.p.evaluate(async () => [await DB.all('items'), await DB.all('boxes'), await Promise.all((await DB.all('photos')).map(async p => [p.id, p.buf.byteLength, p.type]))]);
+      await h.p.locator('dialog').count(); await h.go('home'); await h.btn('清空示例'); await h.btn('清空'); await h.has('清空了'); await h.shot('cleared'); assert.deepEqual(await h.p.evaluate(async () => [(await DB.all('items')).length, (await DB.all('boxes')).length, (await DB.all('photos')).length]), [0, 0, 0]);
+      await h.p.reload(); await h.has('家里还没有盒子'); assert.equal(await h.p.locator('.bx').count(), 0);
+      await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '自己的'); await h.btn('收好'); await h.p.fill('#b-name', '我的盒子'); await h.btn('好了'); await h.has('收好了');
+      await h.go('set'); await h.btn('浅粉'); await h.p.waitForSelector('[data-v=pink][aria-pressed=true]'); await h.p.setInputFiles('#importFile', { name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('oops') }); await h.has('导入不了'); await h.btn('知道了');
+      await h.p.setInputFiles('#importFile', file); await h.btn('合并'); await h.has('导入好了'); assert.equal(await h.p.evaluate(() => DB.all('items').then(a => a.length)), 9); assert.equal(await h.p.evaluate(() => document.documentElement.dataset.look), 'pink');
+      await h.go('set'); await h.p.setInputFiles('#importFile', file); await h.btn('用备份替换'); await h.tap('dialog button[data-v=y]'); await h.p.waitForFunction(() => DB.all('items').then(a => a.length === 8)); await h.p.waitForSelector('html[data-look=matcha]'); assert.deepEqual(await h.p.evaluate(async () => [await DB.all('items'), await DB.all('boxes'), await Promise.all((await DB.all('photos')).map(async p => [p.id, p.buf.byteLength, p.type]))]), before); assert.equal(await h.p.evaluate(() => document.documentElement.dataset.look), 'matcha');
+      await h.p.waitForFunction(() => [...document.querySelectorAll('.bx img')].length > 5 && [...document.querySelectorAll('.bx img')].every(i => i.naturalWidth)); await h.shot('matcha-home');
+    }),
+    T('edited examples and own items survive clearing', async h => {
+      await h.go('item-demo-i4'); await h.tap('[data-act=edit]'); await h.p.fill('#f-name', '我的豆子'); await h.btn('保存'); await h.has('改好了'); await h.go('home'); await h.btn('清空示例'); await h.btn('清空'); await h.has('清空了'); assert.deepEqual(await h.p.evaluate(async () => [(await DB.all('items')).map(x => x.name), (await DB.all('boxes')).map(x => x.name), (await DB.all('photos')).length]), [['我的豆子'], ['厨房'], 1]); assert.equal(await h.p.locator('.demo').count(), 0);
+    }),
+    T('merge keeps my changes, a first box can be made from the form', async h => {
+      await h.go('set'); const [dl] = await Promise.all([h.p.waitForEvent('download'), h.btn('导出备份')]), file = await dl.path();
+      await h.go('item-demo-i4'); await h.tap('[data-act=edit]'); await h.p.fill('#f-name', '我的豆子'); await h.btn('保存'); await h.has('改好了');
+      await h.go('set'); await h.p.setInputFiles('#importFile', file); await h.btn('合并'); await h.has('这里都有了'); assert.equal(await h.p.evaluate(() => DB.get('items', 'demo-i4').then(x => x.name)), '我的豆子');
+      await h.p.evaluate(() => DB.write(s => { s.items.clear(); s.boxes.clear(); s.photos.clear(); })); await h.p.reload(); await h.p.waitForSelector('[data-act=add]'); await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '药');
+      assert.match(await h.txt('#f-box'), /还没有盒子/); await h.p.selectOption('#f-box', '+'); await h.p.locator('dialog input').last().fill('药箱'); await h.p.locator('dialog').last().locator('button.solid').tap(); await h.p.waitForFunction(() => document.querySelectorAll('dialog').length === 1); await h.btn('收好'); await h.p.waitForFunction(() => DB.all('items').then(a => a.length === 1));
+    }),
+    T('iPhone: home screen tip, backup through the share sheet', async h => {
+      await h.p.addInitScript(() => { navigator.canShare = d => d.files.length === 1; navigator.share = async d => { if (window.NO) throw new DOMException('', 'AbortError'); window.S = [d.files[0].name, d.files[0].type, await d.files[0].text(), navigator.userActivation.isActive]; }; });
+      await h.p.reload(); await h.has('先把猫请到桌面'); await h.shot('iphone'); await h.go('set'); await h.btn('导出备份'); await h.btn('保存备份'); await h.has('备份导出了');
+      const s = await h.p.evaluate(() => S); assert.match(s[0], /^maoshouzhe-.*\.json$/); assert.equal(s[3], true); assert.equal(L.readBackup(s[2]).photos.length, 8);
+      await h.p.evaluate(() => { window.NO = true; }); await h.btn('导出备份'); await h.btn('保存备份'); await h.has('没有保存文件');
+      await h.p.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true })); await h.go('home'); await h.p.reload(); await h.p.waitForSelector('.bx'); assert.equal(await h.p.locator('#tip-home').count(), 0); await h.go('set'); await h.has('删掉桌面图标');
+    }, { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' }),
+    T('an example with own content survives clearing, a tried one does not', async h => {
+      await h.go('item-demo-i3'); await h.p.locator('.lk', { hasText: '示例店甲' }).getByText('改价格').tap(); await h.p.fill('#l-total', '19.9'); await h.btn('记下新价格'); await h.has('降价了'); assert.equal((await h.item('卷纸')).demo, false);
+      await h.go('item-demo-i5'); await h.btn('用完了'); await h.btn('先不买'); await h.p.waitForFunction(() => !document.querySelector('dialog')); assert.equal((await h.item('牛奶')).demo, true);
+      await h.p.evaluate(async () => { const x = await DB.get('items', 'demo-i2'); x.links.push({ id: 'z', platform: '', title: '', url: '', history: [{ date: '2026-01-01', total: 9, amount: null, unit: '' }] }); await DB.write(s => s.items.put(x)); });
+      await h.p.reload(); await h.p.waitForSelector('.view, main'); await h.go('home'); await h.btn('清空示例'); await h.btn('清空'); await h.has('清空了');
+      assert.deepEqual(await h.p.evaluate(async () => (await DB.all('items')).map(x => x.name).sort()), ['卷纸', '牙膏'].sort());
+    }),
+    ...[320, 360, 430, 820].map(w => T(`nothing sticks out at ${w}px, targets are big`, async h => {
+      for (const r of ['home', 'box-demo-box0', 'item-demo-i3', 'item-demo-i7', 'remind', 'set']) {
+        await h.go(r); await h.p.waitForTimeout(80);
+        const bad = await h.p.evaluate(() => { const w = innerWidth, o = []; if (document.scrollingElement.scrollWidth > w) o.push('scroll ' + document.scrollingElement.scrollWidth); for (const e of document.querySelectorAll('button,a,input,select')) { const r = e.getBoundingClientRect(); if (!r.width || e.type === 'file') continue; if (r.left < -9 || r.right > w + 9) o.push('out ' + e.textContent); if (r.height < 44) o.push('small ' + e.textContent + r.height); } return o; });
+        assert.deepEqual(bad, [], r); if (w === 320) await h.shot('w320-' + r);
+      }
+    }, { viewport: { width: w, height: 700 } })),
+    T('animation, all cats', async h => {
+      for (const c of 'bacd') { await h.p.evaluate(async c => { const s = await DB.get('meta', 'settings'); s.cat = c; await DB.write(o => o.meta.put(s)); }, c); await h.go('item-demo-i6'); await h.p.reload(); await h.p.getByRole('button', { name: '用完了', exact: true }).tap(); await h.p.waitForTimeout(1250); await h.p.screenshot({ path: out ? `${out}/anim-${c}.png` : undefined }); await h.has(/^还剩\d份/); await h.btn('先不买'); await h.p.waitForFunction(() => !document.querySelector('dialog')); }
+    }, { reducedMotion: 'no-preference' }),
+    T('photos of the first version are repaired', async h => {
+      await h.p.evaluate(async () => {
+        const all = await DB.all('photos'), s = await DB.get('meta', 'settings'), x = (await DB.all('items'))[3]; s.photoFormat = 0; const mine = { ...x, id: 'mine', name: '我拍的', demo: false, photo: 'my-photo' };
+        await DB.write(o => { all.forEach(p => o.photos.put({ id: p.id, blob: new Blob(['broken']) })); o.photos.put({ id: 'my-photo', blob: new Blob([all[0].buf], { type: 'image/jpeg' }) }); o.photos.put({ id: 'lost', blob: null }); o.items.put({ ...x, photo: '' }); o.items.put(mine); o.items.put({ ...mine, id: 'mine2', name: '读不出', photo: 'lost' }); o.meta.put(s); });
+      });
+      await h.p.reload(); await h.p.waitForSelector('.bx'); await h.go('box-demo-box1'); await h.p.waitForFunction(() => document.querySelectorAll('.it img').length === 4 && [...document.querySelectorAll('.it img')].every(i => i.naturalWidth));
+      assert.equal(await h.p.evaluate(() => DB.all('photos').then(a => a.filter(p => p.buf).length)), 9); assert.equal(await h.txt('.it .ph.no'), '读不出');
+    }),
+    T('Android app: share, back, notifications, backup, clipboard', async h => {
+      await h.p.addInitScript(() => { const n = window.N = { on: false, h: 9, parts: '', list: [], ok: false }; window.MaoNative = { clipboard: () => '「纸巾 100抽*10包」 https://3.cn/abc ¥20', backupStart() { n.parts = ''; }, backupPart(s) { n.parts += s; }, backupSave(f) { n.file = f; setTimeout(() => appSaved(true), 50); }, setReminders(j) { n.list = JSON.parse(j); }, notifyOn: () => n.on, notifyHour: () => n.h, setNotify(o, t) { n.on = o; n.h = t; }, askNotify() { setTimeout(() => appPermission(n.ok), 20); }, photoDone() { n.shot = (n.shot || 0) + 1; }, openNotifySettings() { n.settings = true; }, testNotify() { n.test = true; }, setLook(c, k) { n.look = c + k; } }; });
+      await h.p.reload(); await h.p.waitForSelector('.bx'); const N = k => h.p.evaluate(k => N[k], k), back = () => h.p.evaluate(() => appBack()), gone = () => h.p.waitForFunction(() => !document.querySelector('dialog'));
+      assert.deepEqual([await N('list'), await N('look'), await back()], [[], '#f6eedcb', false]);
+      await h.tap('.bx'); await h.p.waitForSelector('.list'); assert.equal(await back(), true); await h.p.waitForSelector('.bx'); await h.go('set'); assert.equal(await back(), true); await h.p.waitForSelector('.bx');
+      await h.btn('收进来'); await h.p.waitForSelector('dialog'); assert.equal(await back(), true); await gone();
+      await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '药'); await h.p.fill('#f-exp', L.addDays(L.today(), 40)); assert.equal(await back(), true); await h.has('刚填的内容不要了吗'); await h.p.evaluate(() => appShare('【京东】https://3.cn/x 「垃圾袋 30只*5卷」¥15')); assert.equal(await back(), true); await h.p.waitForFunction(() => document.querySelectorAll('dialog').length === 1); await h.btn('收好');
+      await h.p.waitForSelector('#l-name'); assert.equal(await h.p.inputValue('#l-name'), '垃圾袋 30只*5卷'); assert.equal(await h.p.inputValue('#l-total'), '15'); await h.btn('保存'); await h.has('垃圾袋 30只*5卷');
+      assert.deepEqual((await N('list')).map(x => [x.date, x.text.slice(0, 5)]), [[L.addDays(L.today(), 26), '药快过期了'], [L.addDays(L.today(), 40), '药今天到期']]);
+      await h.go('set'); await h.btn('打开手机通知'); await h.has('手机没有允许通知'); await h.btn('去系统设置'); await gone(); assert.equal(await N('settings'), true); await h.p.evaluate(() => { N.ok = true; }); await h.btn('打开手机通知'); await h.btn('发一条试试'); await h.p.waitForFunction(() => N.test); await h.p.selectOption('#hour', '20'); assert.deepEqual([await N('on'), await N('h')], [true, 20]); await h.shot('native-set');
+      await h.btn('导出备份'); await h.has('备份导出了'); assert.equal(L.readBackup(await N('parts')).items.length, 10);
+      const [pick] = await Promise.all([h.p.waitForEvent('filechooser'), h.p.evaluate(() => document.getElementById('importFile').click())]); await h.p.evaluate(() => appResume()); await pick.setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(await N('parts')) }); await h.has('里面有'); assert.equal(await back(), true); await gone();
+      await h.btn('收进来'); await h.btn('粘贴购物分享'); await h.tap('#p-clip'); await h.p.waitForSelector('#l-name'); assert.equal(await h.p.inputValue('#l-name'), '纸巾 100抽*10包');
+    }),
+    T('back key', async h => { await h.tap('.bx'); await h.tap('.it'); await h.p.waitForSelector('.act'); await h.btn('返回'); await h.p.waitForSelector('.list'); await h.btn('返回'); await h.p.waitForSelector('.bx'); await h.go('item-demo-i1'); await h.p.reload(); await h.p.waitForSelector('.act'); await h.p.goBack(); await h.p.waitForSelector('.bx'); })
+  ]);
+  await T('works without a network', async h => {
+    await h.p.evaluate(() => navigator.serviceWorker.ready); await h.p.waitForFunction(() => navigator.serviceWorker.controller); down = true;
+    await h.p.reload(); await h.p.waitForSelector('.bx'); await h.p.waitForFunction(() => document.fonts.check('20px hand') && [...document.querySelectorAll('.bx img')].every(i => i.naturalWidth)); await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '断网存的'); await h.btn('收好'); await h.has('收好了'); await h.p.reload(); assert(await h.item('断网存的'));
+  }, { serviceWorkers: 'allow' });
+  await b.close(); srv.close(); srv.closeAllConnections(); process.exit(fails ? 1 : 0);
+})();

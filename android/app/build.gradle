@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' version '8.7.3' }
+
+// The signing key never goes into the repository: signing.properties names it (storeFile, storePassword, keyAlias, keyPassword)
+def signing = new Properties()
+def signingFile = file(System.getenv('MAO_SIGNING') ?: rootProject.file('signing.properties'))
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
+// The web app itself, without the files only the browser version needs
+def web = tasks.register('webAssets', Sync) {
+    from(rootProject.file('..')) { include 'index.html', 'css/**', 'js/**', 'fonts/**' }
+    filesMatching('index.html') { filteringCharset = 'UTF-8'; filter { it =~ /rel="(manifest|icon|apple-touch-icon)"/ ? null : it } }
+    into layout.buildDirectory.dir('web/www')
+}
+
+android {
+    namespace 'app.maoshouzhe'
+    compileSdk 35
+    defaultConfig { applicationId 'app.maoshouzhe'; minSdk 26; targetSdk 35; versionCode 5; versionName '1.0.4' }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    signingConfigs { release { if (signing.storeFile) { storeFile file(signing.storeFile); storePassword signing.storePassword; keyAlias signing.keyAlias; keyPassword signing.keyPassword } } }
+    buildTypes { release { minifyEnabled false; signingConfig signing.storeFile ? signingConfigs.release : null } }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('web')
+    dependenciesInfo { includeInApk false }
+}
+tasks.named('preBuild') { dependsOn web }

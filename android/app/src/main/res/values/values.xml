@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">猫收着</string>
+    <string name="share_label">存到猫收着</string>
+    <color name="cream">#F6EEDC</color>
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/cream</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">#1B1917</item>
+    </style>
+</resources>
