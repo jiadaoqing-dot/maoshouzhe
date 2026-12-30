@@ -128,6 +128,29 @@ let fails = 0;
         assert.deepEqual(bad, [], r); if (w === 320) await h.shot('w320-' + r);
       }
     }, { viewport: { width: w, height: 700 } })),
+    T('search', async h => {
+      const names = () => h.p.locator('#found .it b:first-child').allInnerTexts();
+      await h.p.fill('#find', '电池'); await h.has('找到1件'); assert.equal(await h.p.locator('.bx').first().isVisible(), false); await h.shot('search'); await h.tap('#found .it'); await h.p.waitForSelector('.act'); assert.equal(await h.txt('h1'), '五号电池');
+      await h.btn('返回'); await h.has('找到1件'); assert.equal(await h.p.inputValue('#find'), '电池'); await h.p.fill('#find', '厨房'); await h.has('找到3件'); assert((await names()).includes('牛奶'));
+      await h.p.fill('#find', '<b>没有'); await h.has('没找到'); await h.shot('search-none'); await h.btn('清空搜索'); assert.equal(await h.p.locator('.bx').first().isVisible(), true); assert.equal(await h.p.locator('#found').isVisible(), false);
+      await h.p.fill('#find', '牛奶'); await h.tap('nav [data-go=home]'); await h.p.waitForFunction(() => document.querySelector('#find').value === '' && document.querySelector('.bx').offsetHeight);
+      await h.p.fill('#find', '牛奶'); await h.tap('nav [data-go=remind]'); await h.has('提前7天'); await h.tap('nav [data-go=home]'); await h.p.waitForSelector('.bx'); assert.equal(await h.p.inputValue('#find'), '');
+    }),
+    T('copy the shopping list', async h => {
+      await h.p.evaluate(() => { navigator.clipboard.writeText = async t => { if (window.NO) throw new Error('no'); window.T = t; }; });
+      await h.go('remind'); await h.shot('remind'); await h.btn('复制清单'); await h.has('复制了1件'); assert.match(await h.p.evaluate(() => T), /^购物清单（\d+月\d+日）\n· 洗衣液（3千克）$/);
+      await h.p.evaluate(() => { window.NO = true; }); await h.btn('复制清单'); assert.match(await h.p.inputValue('#list-text'), /洗衣液/); await h.shot('copy-by-hand'); await h.btn('关闭');
+      await h.go('item-demo-i7'); await h.btn('不买了'); await h.go('remind'); await h.has('提前7天'); assert.equal(await h.p.getByText('复制清单').count(), 0);
+    }),
+    T('asks for a backup', async h => {
+      const set = o => h.p.evaluate(async o => { const s = await DB.get('meta', 'settings'); await DB.write(t => t.meta.put(Object.assign(s, o))); }, o), get = () => h.p.evaluate(() => DB.get('meta', 'settings')), tip = () => h.p.locator('#tip-backup').count();
+      const again = async () => { await h.go('home'); await h.p.reload(); await h.p.waitForSelector('.bx'); }, ago = n => L.addDays(L.today(), -n);
+      await set({ since: ago(99) }); await again(); assert.equal(await tip(), 0); await set({ since: '' });   // only examples: nothing to lose
+      await again(); await h.go('item-demo-i4'); await h.tap('[data-act=edit]'); await h.btn('保存'); await h.has('改好了'); await h.p.waitForFunction(async () => (await DB.get('meta', 'settings')).since); assert.equal((await get()).since, L.today());
+      await set({ since: ago(6) }); await again(); assert.equal(await tip(), 0); await set({ since: ago(7) }); await again(); await h.has('还没有备份过'); await h.shot('backup-tip');
+      await h.btn('过几天再说'); await h.has('7天后再说'); assert.equal(await tip(), 0); await again(); assert.equal(await tip(), 0);
+      await set({ later: L.today(), backup: ago(31) }); await again(); await h.has('已经31天没备份了'); await Promise.all([h.p.waitForEvent('download'), h.btn('现在备份')]); await h.has('备份导出了'); assert.equal(await tip(), 0); assert.equal((await get()).backup, L.today());
+    }),
     T('animation, all cats', async h => {
       for (const c of 'bacd') { await h.p.evaluate(async c => { const s = await DB.get('meta', 'settings'); s.cat = c; await DB.write(o => o.meta.put(s)); }, c); await h.go('item-demo-i6'); await h.p.reload(); await h.p.getByRole('button', { name: '用完了', exact: true }).tap(); await h.p.waitForTimeout(1250); await h.p.screenshot({ path: out ? `${out}/anim-${c}.png` : undefined }); await h.has(/^还剩\d份/); await h.btn('先不买'); await h.p.waitForFunction(() => !document.querySelector('dialog')); }
     }, { reducedMotion: 'no-preference' }),
@@ -140,14 +163,15 @@ let fails = 0;
       assert.equal(await h.p.evaluate(() => DB.all('photos').then(a => a.filter(p => p.buf).length)), 9); assert.equal(await h.txt('.it .ph.no'), '读不出');
     }),
     T('Android app: share, back, notifications, backup, clipboard', async h => {
-      await h.p.addInitScript(() => { const n = window.N = { on: false, h: 9, parts: '', list: [], ok: false }; window.MaoNative = { clipboard: () => '「纸巾 100抽*10包」 https://3.cn/abc ¥20', backupStart() { n.parts = ''; }, backupPart(s) { n.parts += s; }, backupSave(f) { n.file = f; setTimeout(() => appSaved(true), 50); }, setReminders(j) { n.list = JSON.parse(j); }, notifyOn: () => n.on, notifyHour: () => n.h, setNotify(o, t) { n.on = o; n.h = t; }, askNotify() { setTimeout(() => appPermission(n.ok), 20); }, photoDone() { n.shot = (n.shot || 0) + 1; }, openNotifySettings() { n.settings = true; }, testNotify() { n.test = true; }, setLook(c, k) { n.look = c + k; } }; });
+      await h.p.addInitScript(() => { const n = window.N = { on: false, h: 9, parts: '', list: [], ok: false }; window.MaoNative = { copy(t) { n.copied = t; }, clipboard: () => '「纸巾 100抽*10包」 https://3.cn/abc ¥20', backupStart() { n.parts = ''; }, backupPart(s) { n.parts += s; }, backupSave(f) { n.file = f; setTimeout(() => appSaved(true), 50); }, setReminders(j) { n.list = JSON.parse(j); }, notifyOn: () => n.on, notifyHour: () => n.h, setNotify(o, t) { n.on = o; n.h = t; }, askNotify() { setTimeout(() => appPermission(n.ok), 20); }, photoDone() { n.shot = (n.shot || 0) + 1; }, openNotifySettings() { n.settings = true; }, testNotify() { n.test = true; }, setLook(c, k) { n.look = c + k; } }; });
       await h.p.reload(); await h.p.waitForSelector('.bx'); const N = k => h.p.evaluate(k => N[k], k), back = () => h.p.evaluate(() => appBack()), gone = () => h.p.waitForFunction(() => !document.querySelector('dialog'));
       assert.deepEqual([await N('list'), await N('look'), await back()], [[], '#f6eedcb', false]);
       await h.tap('.bx'); await h.p.waitForSelector('.list'); assert.equal(await back(), true); await h.p.waitForSelector('.bx'); await h.go('set'); assert.equal(await back(), true); await h.p.waitForSelector('.bx');
       await h.btn('收进来'); await h.p.waitForSelector('dialog'); assert.equal(await back(), true); await gone();
       await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '药'); await h.p.fill('#f-exp', L.addDays(L.today(), 40)); assert.equal(await back(), true); await h.has('刚填的内容不要了吗'); await h.p.evaluate(() => appShare('【京东】https://3.cn/x 「垃圾袋 30只*5卷」¥15')); assert.equal(await back(), true); await h.p.waitForFunction(() => document.querySelectorAll('dialog').length === 1); await h.btn('收好');
       await h.p.waitForSelector('#l-name'); assert.equal(await h.p.inputValue('#l-name'), '垃圾袋 30只*5卷'); assert.equal(await h.p.inputValue('#l-total'), '15'); await h.btn('保存'); await h.has('垃圾袋 30只*5卷');
-      assert.deepEqual((await N('list')).map(x => [x.date, x.text.slice(0, 5)]), [[L.addDays(L.today(), 26), '药快过期了'], [L.addDays(L.today(), 40), '药今天到期']]);
+      assert.deepEqual((await N('list')).map(x => [x.date, x.text.slice(0, 5)]), [[L.addDays(L.today(), 26), '药快过期了'], [L.addDays(L.today(), 40), '药今天到期'], [L.addDays(L.today(), 7), '还没有备份']]);
+      await h.go('remind'); await h.btn('复制清单'); await h.has('复制了'); assert.match(await N('copied'), /^购物清单/); await h.go('home'); await h.p.fill('#find', '牛奶'); assert.equal(await back(), true); assert.equal(await h.p.inputValue('#find'), ''); assert.equal(await back(), false);
       await h.go('set'); await h.btn('打开手机通知'); await h.has('手机没有允许通知'); await h.btn('去系统设置'); await gone(); assert.equal(await N('settings'), true); await h.p.evaluate(() => { N.ok = true; }); await h.btn('打开手机通知'); await h.btn('发一条试试'); await h.p.waitForFunction(() => N.test); await h.p.selectOption('#hour', '20'); assert.deepEqual([await N('on'), await N('h')], [true, 20]); await h.shot('native-set');
       await h.btn('导出备份'); await h.has('备份导出了'); assert.equal(L.readBackup(await N('parts')).items.length, 10);
       const [pick] = await Promise.all([h.p.waitForEvent('filechooser'), h.p.evaluate(() => document.getElementById('importFile').click())]); await h.p.evaluate(() => appResume()); await pick.setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(await N('parts')) }); await h.has('里面有'); assert.equal(await back(), true); await gone();

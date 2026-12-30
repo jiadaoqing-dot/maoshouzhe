@@ -81,7 +81,17 @@
     c: ['我不胖，是罐子小。', '密封保存，保质期很长。', '别拧盖子，谢谢。'],
     d: ['今天的事都办完了，尾巴为证。', '一切尽在掌握，喵。', '勾一下，心情就好。']
   };
-  let lineNo = 0;
+  let lineNo = 0, query = '';
+  function found() {
+    const xs = L.search(state.items, state.boxes, query), box = $('#found'), on = !!query.trim();
+    box.hidden = !on; $('#rest').hidden = on; $('[data-act=clearFind]').hidden = !query;
+    box.innerHTML = !on ? '' : xs.length ? `<p class="soft" role="status">找到${xs.length}件</p><div class="list">${xs.map(x => row(x, true)).join('')}</div>` : `<div class="empty">${svg('peek_' + state.set.cat)}<h2 role="status">猫翻遍了，没找到</h2><p class="soft">换个词试试，也可以搜位置，比如“吊柜”。</p></div>`;
+    fillPhotos(box);
+  }
+  function backupTip() {
+    const d = L.backupDay(state.items, state.set); if (!d || d > L.today()) return '';
+    return `<div class="tip" id="tip-backup"><b>${state.set.backup ? `已经${-daysTo(state.set.backup)}天没备份了` : '还没有备份过'}</b><p>东西和照片只存在这台设备里，丢了或坏了就找不回来。</p><div class="row"><button class="solid" data-act="export">${icon('down')}现在备份</button><button data-act="backupLater">过几天再说</button></div></div>`;
+  }
   function pageHome() {
     const al = state.items.map(alertsOf).flat(), n = (...t) => al.filter(a => t.includes(a.type)).length;
     const parts = [[n('low'), '快用完'], [n('expiring'), '快过期'], [n('expired'), '已过期'], [n('buy', 'out'), '该买']].filter(p => p[0]);
@@ -92,10 +102,13 @@
       return `<button class="bx" data-go="box-${b.id}" aria-label="${esc(b.name)}，${xs.length}件${warn ? `，${warn}件要留意` : ''}">${svg('bb' + b.look, '0 0 400 340')}<span class="in" data-n="${show.length}">${show.map(x => photo(x)).join('') || svg('peek_' + state.set.cat, '95 40 320 265', 'peek')}</span>${svg('bf' + b.look, '0 0 400 340')}<span class="lb"><span class="hand">${esc(b.name)}</span><span class="soft">${xs.length ? xs.length + '件' : '空的，除了猫'}${warn ? ` <b class="tag on">${warn}件留意</b>` : ''}</span></span></button>`;
     }).join('');
     view.innerHTML = `<div class="hero"><div><h1>猫收着</h1><p class="say" aria-live="polite">${esc(lines[lineNo % lines.length])}</p></div><button class="cat" data-act="purr" aria-label="摸摸猫">${svg('big_' + state.set.cat)}</button></div>${rule()}
+      ${state.items.length ? `<div class="find">${icon('search')}<input id="find" type="search" enterkeyhint="search" autocomplete="off" maxlength="60" aria-label="找东西" placeholder="找东西，比如：电池" value="${esc(query)}"><button class="bare" data-act="clearFind" aria-label="清空搜索" hidden>${icon('close')}</button></div>` : ''}<div id="found" hidden></div><div id="rest">
       ${iOS && !onHome && !inFrame ? `<div class="tip" id="tip-home"><b>先把猫请到桌面，再开始用</b><p>点 Safari 的分享按钮，选“添加到主屏幕”，以后从桌面图标打开。留在这个网页里记的东西，过一阵可能会被 Safari 清掉，也不会带到桌面版里。</p></div>` : ''}
+      ${backupTip()}
       ${hasDemo ? `<div class="demo tip"><p>现在放的是示例，随便点着玩。</p><button data-act="clearDemo">清空示例</button></div>` : ''}
       ${parts.length ? `<button class="card note" data-go="remind">${icon('bell')}<span><b>${parts.map(p => `${p[0]}件${p[1]}`).join('，')}</b><span class="soft">点开看看</span></span></button>` : ''}
-      ${boxes ? '' : `<div class="empty"><h2>家里还没有盒子</h2><p class="soft">先做一个，比如“浴室”或“厨房”。也可以直接点“收进来”。</p><button class="solid big" data-act="newBox">${icon('plus')}做第一个盒子</button></div>`}<div class="boxes" ${boxes ? '' : 'hidden'}>${boxes}<button class="new" data-act="newBox"><span>${icon('plus')}新盒子</span></button></div>`;
+      ${boxes ? '' : `<div class="empty"><h2>家里还没有盒子</h2><p class="soft">先做一个，比如“浴室”或“厨房”。也可以直接点“收进来”。</p><button class="solid big" data-act="newBox">${icon('plus')}做第一个盒子</button></div>`}<div class="boxes" ${boxes ? '' : 'hidden'}>${boxes}<button class="new" data-act="newBox"><span>${icon('plus')}新盒子</span></button></div></div>`;
+    if (state.items.length) found(); else query = '';
   }
   function pageBox(b) {
     const xs = inBox(b.id).sort((p, q) => alertsOf(q).length - alertsOf(p).length || q.created - p.created);
@@ -142,7 +155,7 @@
     const G = [['该买了', ['buy', 'out']], ['已经过期', ['expired']], ['快过期', ['expiring']], ['快用完', ['low']]];
     const html = G.map(([t, types]) => {
       const xs = state.items.map(x => [x, alertsOf(x).find(a => types.includes(a.type))]).filter(p => p[1]).sort((a, b) => a[1].date < b[1].date ? -1 : 1);
-      return xs.length ? `<h2 style="margin:22px 0 10px">${t}</h2><div class="list">${xs.map(p => row(p[0], true)).join('')}</div>` : '';
+      return xs.length ? `<div class="sec" style="margin-top:22px"><h2>${t}</h2>${types[0] === 'buy' ? `<button data-act="copyList">${icon('paste')}复制清单</button>` : ''}</div><div class="list">${xs.map(p => row(p[0], true)).join('')}</div>` : '';
     }).join('');
     view.innerHTML = `<h1>提醒</h1>${html || `<div class="empty">${svg('walk0_' + state.set.cat, '30 0 600 470')}<h2>没事，猫去巡逻了</h2><p class="soft">有东西快用完或快过期时，会出现在这里。</p></div>`}
       <p class="soft" style="margin-top:22px">提前${state.set.low}天提醒快用完，提前${state.set.exp}天提醒快过期。可以在设置里改。</p>${native && !notifyOn() ? `<button class="wide" style="margin-top:12px" data-act="notifyOn">${icon('bell')}打开手机通知</button>` : ''}`;
@@ -265,7 +278,9 @@
     });
   }
   let asked = false;
-  function persist() { if (!asked && navigator.storage && navigator.storage.persist) { asked = true; navigator.storage.persist().catch(() => {}); } }
+  // The first day with something of their own, to count from until there is a backup
+  function noteSince() { if (state.set.since || state.set.backup || !state.items.some(x => !x.demo)) return; state.set.since = L.today(); saveSet().catch(e => console.warn(e)); }
+  function persist() { noteSince(); if (!asked && navigator.storage && navigator.storage.persist) { asked = true; navigator.storage.persist().catch(() => {}); } }
 
   /* ---------- links ---------- */
   const unitPick = v => `<label>单位<select id="l-unit"><option value="">选一个</option>${Object.keys(L.UNITS).map(u => `<option ${u === v ? 'selected' : ''}>${u}</option>`).join('')}</select></label>`;
@@ -424,6 +439,13 @@
   /* ---------- taps ---------- */
   const A = {
     back() { const [p, id] = route(), x = p === 'item' && itemOf(id); if (history.state && history.state.inner) history.back(); else go(x ? 'box-' + x.boxId : 'home'); },
+    clearFind() { query = ''; $('#find').value = ''; found(); $('#find').focus(); },
+    async copyList() {
+      const xs = state.items.filter(x => alertsOf(x).some(a => a.type === 'buy' || a.type === 'out')), text = L.shoppingList(xs, L.today());
+      try { if (native) native.copy(text); else await navigator.clipboard.writeText(text); toast(`复制了${xs.length}件，去微信里粘贴吧。`); }
+      catch { await sheet('长按下面的字来复制', `<textarea id="list-text" readonly rows="${Math.min(12, xs.length + 2)}">${esc(text)}</textarea>`, d => { $('textarea', d).onfocus = e => e.target.select(); }); }
+    },
+    async backupLater() { state.set.later = L.addDays(L.today(), 7); await saveSet(); render(); toast('好，7天后再说。'); },
     purr() { lineNo++; const l = LINES[state.set.cat]; $('.say').textContent = l[lineNo % l.length]; },
     async newBox() { if (await newBox()) render(); },
     async editBox({ id }) {
@@ -494,10 +516,12 @@
   };
   let running = false;
   document.addEventListener('click', async e => {
-    const g = e.target.closest('[data-go]'); if (g) { location.hash = g.dataset.go; history.replaceState({ inner: true }, ''); return; }
+    const g = e.target.closest('[data-go]'); if (g) { if (g.closest('#dock')) query = ''; if (g.dataset.go === 'home' && route()[0] === 'home') render(); location.hash = g.dataset.go; history.replaceState({ inner: true }, ''); return; }
     const b = e.target.closest('#view [data-act], #dock [data-act]'); if (!b || running) return;
     running = true; try { await guard(A[b.dataset.act])(b.dataset); } finally { running = false; setTimeout(openShare); }
   });
+  view.addEventListener('input', e => { if (e.target.id === 'find') { query = e.target.value; found(); } });
+  view.addEventListener('keydown', e => { if (e.target.id === 'find' && e.key === 'Enter' && !e.isComposing) e.target.blur(); });
   view.addEventListener('change', guard(async e => {
     const t = e.target;
     if (t.id === 'low' || t.id === 'exp') { state.set[t.id] = Number(t.value); await saveSet(); render(); }
@@ -507,19 +531,25 @@
   /* ---------- Android app ---------- */
   const notifyOn = () => native.notifyOn();
   let shareText = '', ready = false;
-  function syncNative() { if (native) native.setReminders(JSON.stringify(L.reminders(state.items, L.today(), lead()))); }
+  function syncNative() {
+    if (!native) return;
+    const list = L.reminders(state.items, L.today(), lead()), d = L.backupDay(state.items, state.set);
+    if (d && d >= L.today()) list.push({ key: 'backup:' + d, item: '', date: d, text: state.set.backup ? '该备份了，猫怕把东西弄丢' : '还没有备份过，存一份更放心' });
+    native.setReminders(JSON.stringify(list));
+  }
   async function openShare() {
     if (!ready || !shareText || running || moving || $('dialog[open]')) return;
     const t = shareText; shareText = ''; running = true;
     try { const n = await linkForm(null, null, L.parseShare(t)); if (n) { render(); go('item-' + n.id); toast('存好了。'); } } finally { running = false; }
   }
   window.appShare = t => { shareText = String(t); openShare(); };
-  window.appResume = () => { if (ready && !$('dialog[open]')) render(); };
+  window.appResume = () => { if (ready && !$('dialog[open]') && document.activeElement !== $('#find')) render(); };
   // The back key: closes a sheet, else goes up, else (false) leaves the app
   window.appBack = () => {
     const d = $$('dialog[open]').pop();
     if (d) { ($('[data-x]', d) || d).click(); return true; }
     const p = route()[0];
+    if (p === 'home' && query) { query = ''; render(); return true; }
     if (p === 'home' || !ready) return false;
     if (p === 'box' || p === 'item') A.back(); else go('home');
     return true;
@@ -558,7 +588,7 @@
   (async () => {
     try { await DB.open(); if (await load()) { await mend(); await claim(); } else await seed(); }
     catch (e) { console.error(e); view.innerHTML = `<div class="empty">${svg('peek_b')}<h2>这里存不了东西</h2><p>这个浏览器不让网页保存数据。请关掉无痕模式，或者换成 Chrome 打开。</p></div>`; return; }
-    applyLook(); render(); downloads(); ready = true; openShare();
+    noteSince(); applyLook(); render(); downloads(); ready = true; openShare();
     if ('serviceWorker' in navigator && !inFrame && !native && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   })();
 })();

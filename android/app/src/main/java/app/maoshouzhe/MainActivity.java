@@ -117,7 +117,7 @@ public class MainActivity extends Activity {
     }
     void pass() {
         if (!loaded) return;
-        if (page.matches("remind|item-[\\w-]{1,64}")) js("location.hash='" + page + "'");
+        if (page.matches("home|remind|item-[\\w-]{1,64}")) js("location.hash='" + page + "'");
         page = "";
         if (!share.isEmpty()) { js("window.appShare&&appShare(" + JSONObject.quote(share) + ")"); share = ""; }
     }
@@ -184,6 +184,7 @@ public class MainActivity extends Activity {
             try { l.await(3, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { /* empty */ }
             return out[0];
         }
+        @JavascriptInterface public void copy(String s) { runOnUiThread(() -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("猫收着", s))); }
         @JavascriptInterface public void photoDone() { ShotProvider.file(MainActivity.this).delete(); }
         @JavascriptInterface public void backupStart() { backup().delete(); }
         @JavascriptInterface public void backupPart(String s) throws IOException { try (FileOutputStream f = new FileOutputStream(backup(), true)) { f.write(s.getBytes(StandardCharsets.UTF_8)); } }

@@ -135,3 +135,17 @@ test('merge keeps both sides', () => {
   const after = { boxes: mine.boxes.concat(m.boxes), items: mine.items.filter(x => x.id !== 'demo-i1').concat(m.items) };
   eq(L.merge(after, L.readBackup(JSON.stringify(file)), uid).items, []);
 });
+
+test('search: every word, any field, names first', () => {
+  const boxes = [{ id: 'k', name: '厨房' }, { id: 'b', name: '浴室' }], it = (name, boxId, o) => ({ name, boxId, place: '', spec: '', links: [], created: 1, ...o });
+  const items = [it('猫罐头', 'k', { place: '吊柜' }), it('AA电池', 'b', { spec: '８节' }), it('遥控器', 'k', { place: '电池旁边', created: 2 }), it('纸', 'b', { links: [{ title: '云朵软抽' }] })];
+  const names = q => L.search(items, boxes, q).map(x => x.name);
+  eq(names('电池'), ['AA电池', '遥控器']); eq(names('aa'), ['AA电池']); eq(names('8节'), ['AA电池']);
+  eq(names('厨房 吊柜'), ['猫罐头']); eq(names('云朵'), ['纸']); eq(names('  '), []); eq(names('牛奶'), []);
+});
+test('shopping list text', () => eq(L.shoppingList([{ name: '洗衣液', spec: '3千克' }, { name: '盐', spec: '' }], '2026-01-05'), '购物清单（1月5日）\n· 洗衣液（3千克）\n· 盐'));
+test('when to ask for a backup', () => {
+  const own = [{ demo: false }], d = (s, xs = own) => L.backupDay(xs, s);
+  eq(d({}), ''); eq(d({ since: '2026-01-01' }, [{ demo: true }]), ''); eq(d({ since: '2026-01-01' }), '2026-01-08');
+  eq(d({ since: '2026-01-01', backup: '2026-02-01' }), '2026-03-03'); eq(d({ since: '2026-01-01', later: '2026-01-20' }), '2026-01-20'); eq(d({ backup: '2026-02-01', later: '2026-01-20' }), '2026-03-03');
+});

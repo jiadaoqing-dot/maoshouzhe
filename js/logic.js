@@ -191,9 +191,10 @@
     return a;
   }
 
+  const md = s => `${+s.slice(5, 7)}月${+s.slice(8)}日`;
   // What a system notification may say from today on; earlier dates already show inside the app
   function reminders(items, now, lead) {
-    const out = [], md = s => `${+s.slice(5, 7)}月${+s.slice(8)}日`;
+    const out = [];
     const add = (x, type, when, text) => { if (when >= now) out.push({ key: `${type}:${x.id}:${when}`, item: x.id, date: when, text }); };
     for (const x of items) {
       if (x.demo || x.qty <= 0) continue;
@@ -202,6 +203,24 @@
       if (x.expDate) { add(x, 'exp', addDays(x.expDate, -lead.exp), `${x.name}快过期了，${md(x.expDate)}到期`); if (lead.exp) add(x, 'end', x.expDate, `${x.name}今天到期`); }
     }
     return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  }
+
+  // Items that hold every word of the question, in the name first, then in the place, spec, box or links
+  const plain = s => String(s || '').normalize('NFKC').toLowerCase();
+  function search(items, boxes, q) {
+    const words = plain(q).split(/\s+/).filter(Boolean); if (!words.length) return [];
+    const box = new Map(boxes.map(b => [b.id, b.name])), hits = [];
+    for (const x of items) {
+      const name = plain(x.name), all = [name, ...[x.place, x.spec, box.get(x.boxId), ...x.links.map(l => l.title)].map(plain)].join('\n');
+      if (words.every(w => all.includes(w))) hits.push([words.every(w => name.includes(w)) ? 0 : 1, x]);
+    }
+    return hits.sort(([a, x], [b, y]) => a - b || y.created - x.created).map(h => h[1]);
+  }
+  const shoppingList = (items, now) => [`购物清单（${md(now)}）`, ...items.map(x => `· ${x.name}${x.spec ? `（${x.spec}）` : ''}`)].join('\n');
+  // The day to ask for a backup, or '': 30 days after the last one, 7 after the first own item, not before "later"
+  function backupDay(items, set) {
+    const from = set.backup || set.since; if (!from || !items.some(x => !x.demo)) return '';
+    const d = addDays(from, set.backup ? 30 : 7); return set.later > d ? set.later : d;
   }
 
   function finish(item, date, id) {
@@ -306,7 +325,7 @@
     return out;
   }
 
-  const api = { today, isDate, addDays, daysBetween, UNITS, parseAmount, parsePrice, findAmount, unitPrice, latest, compare, change, trend, money, safeUrl, parseShare, usagePace, predict, alerts, reminders, finish, undoFinish, reduce, undoReduce, moveFinish, newestFirst, readBackup, merge };
+  const api = { today, isDate, addDays, daysBetween, UNITS, parseAmount, parsePrice, findAmount, unitPrice, latest, compare, change, trend, money, safeUrl, parseShare, usagePace, predict, alerts, reminders, search, shoppingList, backupDay, finish, undoFinish, reduce, undoReduce, moveFinish, newestFirst, readBackup, merge };
   root.Logic = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

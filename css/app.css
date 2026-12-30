@@ -31,6 +31,10 @@ button:active,.btn:active{transform:translate(1px,2px)}
 .say{position:relative;background:var(--paper);border:solid var(--ink);border-width:2.5px 3px 3px 2.5px;border-radius:18px 14px 20px 13px/14px 20px 13px 18px;padding:9px 13px;margin-bottom:16px;font-size:15.5px;line-height:1.45}
 .say::after{content:"";position:absolute;right:-9px;bottom:16px;width:13px;height:13px;background:var(--paper);border:solid var(--ink);border-width:2.5px 2.5px 0 0;transform:rotate(45deg) skew(8deg,8deg)}
 .hero+.rule{margin:-3px 0 14px}
+.find{position:relative;margin-bottom:16px}.find .i{position:absolute;left:12px;top:11px;pointer-events:none}.find .bare{position:absolute;right:1px;top:1px}.find .bare .i{position:static;width:22px;height:22px}
+.find #find{padding-left:48px;padding-right:50px;background:var(--paper)}#find::-webkit-search-cancel-button{display:none}
+#found .list{margin-top:8px}#found .empty{padding-top:6px}
+#tip-backup{margin-bottom:16px}#tip-backup .row{margin-top:10px;flex-wrap:wrap}#tip-backup button{flex:1;white-space:nowrap}
 .demo{display:flex;align-items:center;gap:10px;margin-bottom:16px;font-size:14.5px}.demo p{flex:1}.demo button{font-size:15px}
 .note{display:flex;width:100%;gap:12px;text-align:left;justify-content:flex-start;font-weight:400;margin-bottom:18px}.note b{display:block}
 .boxes{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px 14px;margin-top:-8px}

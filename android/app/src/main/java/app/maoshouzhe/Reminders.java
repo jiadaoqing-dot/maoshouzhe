@@ -35,6 +35,7 @@ public class Reminders extends BroadcastReceiver {
     static void deliver(Context c) {
         List<String> due = new ArrayList<>();
         Set<String> sent = new HashSet<>(prefs(c).getStringSet("sent", Collections.emptySet())), known = new HashSet<>(), items = new HashSet<>();
+        boolean backup = false;   // the one reminder that is about no item
         String item = "", today = LocalDate.now().toString();
         try {
             JSONArray all = new JSONArray(prefs(c).getString("list", "[]"));
@@ -44,18 +45,18 @@ public class Reminders extends BroadcastReceiver {
                 known.add(key);
                 if (e.getString("date").compareTo(today) > 0 || !sent.add(key)) continue;
                 due.add(e.getString("text"));
-                items.add(item = e.getString("item"));
+                if (e.getString("item").isEmpty()) backup = true; else items.add(item = e.getString("item"));
             }
         } catch (JSONException e) { return; }
         sent.retainAll(known);
-        if (due.isEmpty() || show(c, due.size() == 1 ? due.get(0) : "有" + items.size() + "件东西要留意", String.join("\n", due), items.size() == 1 ? "item-" + item : "remind"))
+        if (due.isEmpty() || show(c, due.size() == 1 ? due.get(0) : "有" + due.size() + "件事要留意", String.join("\n", due), items.isEmpty() ? "home" : items.size() == 1 && !backup ? "item-" + item : "remind"))
             prefs(c).edit().putStringSet("sent", sent).apply();
     }
 
     static boolean show(Context c, String title, String text, String page) {
         NotificationManager m = manager(c);
         if (!m.areNotificationsEnabled()) return false;
-        m.createNotificationChannel(new NotificationChannel(CHANNEL, "快用完和快过期", NotificationManager.IMPORTANCE_DEFAULT));
+        m.createNotificationChannel(new NotificationChannel(CHANNEL, "快用完、快过期和备份", NotificationManager.IMPORTANCE_DEFAULT));
         Intent open = new Intent(c, MainActivity.class).setAction("app.maoshouzhe.OPEN").putExtra("page", page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         Notification.Builder b = new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_note).setColor(0xFF1B1917).setContentTitle(title).setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(c, 2, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
