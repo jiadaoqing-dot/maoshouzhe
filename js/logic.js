@@ -213,6 +213,16 @@
     item.log.push(e);
     return e;
   }
+  // Corrects the count by one (miscounted, given away, thrown out). Not a finish: nothing goes into the log.
+  // Returns what undoReduce needs, or null when nothing is left to take.
+  function reduce(item) {
+    if (!(item.qty > 0)) return null;
+    const was = { startDate: item.startDate, manualDate: item.manualDate };
+    item.qty -= 1;
+    if (!item.qty) item.startDate = item.manualDate = '';
+    return was;
+  }
+  function undoReduce(item, was) { item.qty += 1; item.startDate = was.startDate; item.manualDate = was.manualDate; }
   // Newest first, as the item page lists them; of one day, the one recorded last comes first
   const newestFirst = log => log.map((e, i) => [e, i]).sort(([a, i], [b, j]) => a.date < b.date ? 1 : a.date > b.date ? -1 : j - i).map(p => p[0]);
   // Takes a record back (without an id the one listed first); anything changed since then (a restock, an edit) stays
@@ -296,7 +306,7 @@
     return out;
   }
 
-  const api = { today, isDate, addDays, daysBetween, UNITS, parseAmount, parsePrice, findAmount, unitPrice, latest, compare, change, trend, money, safeUrl, parseShare, usagePace, predict, alerts, reminders, finish, undoFinish, moveFinish, newestFirst, readBackup, merge };
+  const api = { today, isDate, addDays, daysBetween, UNITS, parseAmount, parsePrice, findAmount, unitPrice, latest, compare, change, trend, money, safeUrl, parseShare, usagePace, predict, alerts, reminders, finish, undoFinish, reduce, undoReduce, moveFinish, newestFirst, readBackup, merge };
   root.Logic = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

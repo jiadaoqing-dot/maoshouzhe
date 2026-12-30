@@ -126,12 +126,12 @@
       <button class="wide" style="margin-top:10px" data-act="manual" data-id="${x.id}">${icon('bell')}${p ? '改日期' : '我来填一个日期'}</button>`;
   }
   function pageItem(x) {
-    const f = [['剩余数量', x.qty], ['位置', x.place], ['规格', x.spec], ['价格', x.price == null ? '' : L.money(x.price)], ['购买日', showDate(x.buyDate)], ['开始使用', showDate(x.startDate)],
+    const f = [['位置', x.place], ['规格', x.spec], ['价格', x.price == null ? '' : L.money(x.price)], ['购买日', showDate(x.buyDate)], ['开始使用', showDate(x.startDate)],
       ['到期日', x.expDate ? `${showDate(x.expDate)}（${inDays(daysTo(x.expDate))}）` : ''], ['收纳盒', boxOf(x.boxId)?.name]].filter(p => p[1] !== '' && p[1] != null);
     const log = L.newestFirst(x.log), last = x.log[x.log.length - 1];
     view.innerHTML = `<header class="top"><button class="bare" data-act="back" aria-label="返回">${icon('back')}</button><h1>${esc(x.name)}</h1><button class="bare" data-act="edit" data-id="${x.id}" aria-label="编辑">${icon('pencil')}</button><button class="bare" data-act="del" data-id="${x.id}" aria-label="删除">${icon('trash')}</button></header>
       ${x.photo ? photo(x, 'pic') : ''}<div class="tags" style="margin-top:14px">${tags(x)}</div>
-      <dl class="info num">${f.map(p => `<div><dt>${p[0]}</dt><dd>${esc(p[1])}</dd></div>`).join('')}</dl>
+      <dl class="info num"><div class="left"><div><dt>剩余数量</dt><dd>${x.qty}</dd></div>${canPutBack(x) ? `<button data-act="putBack" data-id="${x.id}" aria-label="撤销刚才的减少">${icon('undo')}撤销</button>` : ''}<button data-act="reduce" data-id="${x.id}" aria-label="手动减少一份" ${x.qty > 0 ? '' : 'disabled'}>− 减1</button></div>${f.map(p => `<div><dt>${p[0]}</dt><dd>${esc(p[1])}</dd></div>`).join('')}</dl>
       ${x.rebuy === 'want' ? `<div class="tip row" style="margin:16px 0 0"><span class="grow">已经放进“该买了”。</span><button data-act="noBuy" data-id="${x.id}">不买了</button></div>` : ''}
       ${rule()}<section><div class="sec"><h2>什么时候用完</h2></div>${paceHtml(x)}</section>
       ${rule()}<section><div class="sec"><h2>比价</h2><button data-act="addLink" data-id="${x.id}">${icon('plus')}加链接</button></div>${compareHtml(x)}</section>
@@ -367,6 +367,23 @@
   }
   async function undo(id, log) { const y = copy(itemOf(id)); L.undoFinish(y, log); await commit(y); render(); toast('撤销了，猫又叼回来了。'); }
 
+  // Taps on "减1" that can still be taken back, newest last. Any other change to the item replaces the object and ends that.
+  let taken = { item: null, steps: [] };
+  const canPutBack = x => taken.item === x && taken.steps.length > 0;
+  async function reduce(id) {
+    const x = itemOf(id), n = copy(x), was = L.reduce(n); if (!was) return;
+    await commit(n); taken = { item: n, steps: [...(canPutBack(x) ? taken.steps : []), was] };
+    render(); refocus('reduce', 'putBack'); toast(`改成${n.qty}份了，不算用完。`);
+  }
+  async function putBack(id) {
+    const x = itemOf(id); if (!canPutBack(x)) return;
+    const n = copy(x); L.undoReduce(n, taken.steps[taken.steps.length - 1]);
+    await commit(n); taken = { item: n, steps: taken.steps.slice(0, -1) };
+    render(); refocus('putBack', 'reduce'); toast(`撤销了，还是${n.qty}份。`);
+  }
+  // Drawing the page again drops the focus; keyboards and screen readers go on where they were
+  const refocus = (...acts) => { const b = acts.map(a => $(`[data-act=${a}]:not(:disabled)`, view)).find(Boolean); if (b) b.focus({ preventScroll: true }); };
+
   /* ---------- backup ---------- */
   async function exportAll() {
     const photos = []; for (const p of await DB.all('photos')) if (p.buf) photos.push({ id: p.id, data: bytesToData(p) });
@@ -430,7 +447,7 @@
     },
     async edit({ id }) { if (await itemForm(itemOf(id))) { render(); toast('改好了。'); } },
     async del({ id }) { const x = itemOf(id); if (!await ask(`删除“${x.name}”？`, '照片、链接和用完记录会一起删掉，不能恢复。', [['y', '删除'], ['', '取消']])) return; await DB.write(s => removeItems(s, [x])); forget([x]); history.replaceState(null, '', '#box-' + x.boxId); render(); toast('删掉了。'); },
-    used: ({ id }) => used(itemOf(id)), undo: ({ id }) => undo(id),
+    used: ({ id }) => used(itemOf(id)), undo: ({ id }) => undo(id), reduce: ({ id }) => reduce(id), putBack: ({ id }) => putBack(id),
     async noBuy({ id }) { const n = copy(itemOf(id)); n.rebuy = 'no'; await commit(n); render(); },
     async restock({ id }) {
       const x = itemOf(id), r = await sheet('买回来了', `<form class="stack" novalidate><div class="two">${stepper('r-qty', '买了几份', 1)}${inp('r-price', '价格（元，可不填）', '', 'inputmode="decimal" autocomplete="off"')}</div><div class="two">${inp('r-buy', '购买日', L.today(), 'type="date"')}${inp('r-start', '开始使用日', x.qty ? x.startDate : L.today(), 'type="date"')}</div>${inp('r-exp', '新的到期日（可不填）', x.qty ? x.expDate : '', 'type="date"')}<p class="err" id="e-r" role="alert"></p><button class="solid big wide">放回盒子</button></form>`,
