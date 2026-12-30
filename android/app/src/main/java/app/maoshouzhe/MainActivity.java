@@ -22,7 +22,7 @@ public class MainActivity extends Activity {
     FrameLayout root;
     WebView web;
     ValueCallback<Uri[]> picking;
-    boolean camera, loaded, saving;
+    boolean camera, loaded, saving, away;   // away: another app was opened from here
     String share = "", page = "", cat = "";
 
     @Override protected void onCreate(Bundle b) {
@@ -62,14 +62,15 @@ public class MainActivity extends Activity {
                 Uri u = r.getUrl();
                 if (HOST.equals(u.getHost())) return false;
                 if ("https".equals(u.getScheme()) || "http".equals(u.getScheme())) {
+                    away = true;
                     try { startActivity(new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)); }
-                    catch (ActivityNotFoundException e) { say("没有能打开这个链接的应用。"); }
+                    catch (ActivityNotFoundException e) { away = false; say("没有能打开这个链接的应用。"); }
                 }
                 return true;
             }
             @Override public void onPageFinished(WebView v, String url) { loaded = true; pass(); }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
-                loaded = false; root.removeAllViews(); v.destroy(); startWeb(); return true;
+                loaded = false; picking = null; root.removeAllViews(); v.destroy(); startWeb(); return true;
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -95,6 +96,9 @@ public class MainActivity extends Activity {
     /** Files of the app only; everything else is answered with 404, never fetched. */
     WebResourceResponse asset(Uri u) {
         String path = u.getPath();
+        if (HOST.equals(u.getHost()) && "/shot".equals(path) && ShotProvider.file(this).length() > 0) try {   // taken while the system had ended the app
+            return new WebResourceResponse("image/jpeg", null, new FileInputStream(ShotProvider.file(this)));
+        } catch (IOException e) { /* 404 below */ }
         if (HOST.equals(u.getHost()) && path != null && !path.contains("..")) try {
             String ext = path.substring(path.lastIndexOf('.') + 1);
             Map<String, String> types = Map.of("html", "text/html", "js", "text/javascript", "css", "text/css", "woff2", "font/woff2", "txt", "text/plain");
@@ -122,7 +126,7 @@ public class MainActivity extends Activity {
         if (!share.isEmpty()) { js("window.appShare&&appShare(" + JSONObject.quote(share) + ")"); share = ""; }
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); take(i); pass(); }
-    @Override protected void onResume() { super.onResume(); if (loaded) js("window.appResume&&appResume()"); }
+    @Override protected void onResume() { super.onResume(); away = false; if (loaded) js("window.appResume&&appResume()"); }
 
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
@@ -160,7 +164,7 @@ public class MainActivity extends Activity {
     // The launcher icon follows the chosen character. Changed only when the app leaves the screen: some launchers close an app whose icon changes.
     @Override protected void onStop() {
         super.onStop();
-        if (cat.isEmpty() || picking != null || saving) return;
+        if (cat.isEmpty() || picking != null || saving || away) return;
         PackageManager m = getPackageManager();
         for (String pass : new String[] { "on", "off" }) for (String k : new String[] { "a", "b", "c", "d", "e", "f", "g", "h" }) {
             boolean want = k.equals(cat); if (want != pass.equals("on")) continue;
@@ -210,8 +214,9 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void openNotifySettings() { 
             runOnUiThread(() -> {
+                away = true;
                 try { startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); }
-                catch (ActivityNotFoundException | SecurityException e) { say("请到系统设置的应用列表里找“猫收着”。"); }
+                catch (ActivityNotFoundException | SecurityException e) { away = false; say("请到系统设置的应用列表里找“猫收着”。"); }
             });
         }
         @JavascriptInterface public void testNotify() { Reminders.show(MainActivity.this, "通知是通的", "东西快用完或快过期时，会这样叫你。", "remind"); }

@@ -227,7 +227,7 @@
   function bytesToData(p) { const a = new Uint8Array(p.buf); let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return `data:${p.type};base64,${btoa(s)}`; }
 
   /* ---------- item form ---------- */
-  const boxPick = v => `<label>放进哪个盒子<select id="f-box">${state.boxes.length ? '' : '<option value="" selected>还没有盒子，点这里新建</option>'}${state.boxes.map(b => `<option value="${b.id}" ${b.id === v ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}<option value="+">＋ 新盒子…</option></select></label>`;
+  const boxPick = v => `<label>放进哪个盒子<select id="f-box">${state.boxes.length ? '' : '<option value="" selected>还没有盒子，保存时再新建</option>'}${state.boxes.map(b => `<option value="${b.id}" ${b.id === v ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}<option value="+">＋ 新盒子…</option></select></label>`;
   function bindBoxPick(d) {
     const s = $('#f-box', d); let old = s.value;
     s.addEventListener('change', async () => { if (s.value !== '+') { old = s.value; return; } const b = await newBox(); if (b) { s.add(new Option(b.name, b.id), s.options.length - 1); old = b.id; } s.value = old; });
@@ -236,13 +236,15 @@
   function photoPick(x) {
     return `<div class="pick"><span id="f-prev">${photo({ name: '还没有照片', photo: x.photo })}</span><div class="stack" style="gap:8px"><span class="btn file">${icon('camera')}拍照<input type="file" accept="image/*" capture="environment" data-shot aria-label="拍照"></span><span class="btn file">${icon('image')}从相册选<input type="file" accept="image/*" data-shot aria-label="从相册选"></span><button type="button" class="bare" id="f-nophoto" ${x.photo ? '' : 'hidden'}>去掉照片</button></div></div>`;
   }
-  function bindPhoto(d, got, touch) {
+  function showPhoto(d, got, url) { got.data = url; got.drop = false; $('#f-prev', d).innerHTML = `<span class="ph"><img src="${url}" alt="选好的照片"></span>`; $('#f-nophoto', d).hidden = false; }
+  function bindPhoto(d, got, touch, keep) {
+    const cam = $('[capture]', d); cam.addEventListener('click', () => { got.shooting = true; keep(); }); cam.addEventListener('cancel', () => { got.shooting = false; });
     $$('[data-shot]', d).forEach(inp => inp.addEventListener('change', async () => {
       const f = inp.files[0]; inp.value = ''; if (!f) return;
-      try { const url = await toData(await shrink(f)); got.data = url; got.drop = false; $('#f-prev', d).innerHTML = `<span class="ph"><img src="${url}" alt="选好的照片"></span>`; $('#f-nophoto', d).hidden = false; touch(); }
-      catch { toast('这张图打不开，换一张试试。'); } finally { if (native) native.photoDone(); }
+      try { showPhoto(d, got, await toData(await shrink(f))); touch(); }
+      catch { toast('这张图打不开，换一张试试。'); } finally { got.shooting = false; if (native) native.photoDone(); keep(); }
     }));
-    $('#f-nophoto', d).onclick = () => { got.data = ''; got.drop = true; $('#f-prev', d).innerHTML = photo({ name: '还没有照片' }); $('#f-nophoto', d).hidden = true; touch(); };
+    $('#f-nophoto', d).onclick = () => { got.data = ''; got.drop = true; $('#f-prev', d).innerHTML = photo({ name: '还没有照片' }); $('#f-nophoto', d).hidden = true; touch(); keep(); };
   }
   const blank = o => ({ id: uid(), boxId: '', name: '', photo: '', place: '', spec: '', qty: 1, price: null, buyDate: '', startDate: '', expDate: '', manualDate: '', rebuy: '', log: [], links: [], created: Date.now(), demo: false, ...o });
   const inp = (id, label, v, a = '') => `<label>${label}<input id="${id}" value="${esc(v)}" ${a}></label>`;
@@ -250,16 +252,33 @@
   const bindStep = d => $$('[data-step]', d).forEach(b => b.onclick = () => { const i = $('input', b.parentNode); i.value = Math.min(9999, Math.max(0, (parseInt(i.value, 10) || 0) + +b.dataset.step)); i.dispatchEvent(new Event('input', { bubbles: true })); });
   const intOf = s => /^\d{1,4}$/.test(s.trim()) ? Number(s) : null;
 
-  async function itemForm(x, isNew) {
-    const got = {};
-    return sheet(isNew ? '收进来' : '改一改', `<form class="stack" novalidate>${inp('f-name', '名称（只有这个必填）', x.name, 'maxlength="80" autocomplete="off" placeholder="比如：洗发水"')}<p class="err" id="e-name" role="alert"></p>${photoPick(x)}${boxPick(x.boxId)}
+  // The form is kept as a draft while it is being filled in: the system may end the app while the camera is open.
+  // It goes when the form is saved or given up; one that is still there at the start is offered again.
+  const FIELDS = ['name', 'qty', 'price', 'place', 'spec', 'buy', 'start', 'exp', 'box'];
+  async function itemForm(x, isNew, draft) {
+    const got = {}; let timer = 0, over = false, keep = () => {};
+    const hide = () => { if (document.hidden && timer) keep(); };
+    document.addEventListener('visibilitychange', hide);
+    const saved = await sheet(isNew ? '收进来' : '改一改', `<form class="stack" novalidate>${inp('f-name', '名称（只有这个必填）', x.name, 'maxlength="80" autocomplete="off" placeholder="比如：洗发水"')}<p class="err" id="e-name" role="alert"></p>${photoPick(x)}${boxPick(x.boxId)}
       <h3 style="margin-top:8px">下面的都可以不填</h3>
       <div class="two">${stepper('f-qty', '数量', x.qty)}${inp('f-price', '价格（元）', x.price == null ? '' : x.price, 'inputmode="decimal" autocomplete="off"')}</div>
       <div class="two">${inp('f-place', '位置', x.place, 'maxlength="60" placeholder="比如：吊柜"')}${inp('f-spec', '规格', x.spec, 'maxlength="60" placeholder="比如：500毫升"')}</div>
       <div class="two">${inp('f-buy', '购买日', x.buyDate, 'type="date"')}${inp('f-start', '开始使用日', x.startDate, 'type="date"')}</div>${inp('f-exp', '到期日', x.expDate, 'type="date"')}
       <p class="err" id="e-more" role="alert"></p><div class="foot"><button class="solid big wide">${isNew ? '收好' : '保存'}</button></div></form>`,
     (d, close, touch) => {
-      bindBoxPick(d); bindPhoto(d, got, touch); bindStep(d);
+      keep = () => {
+        clearTimeout(timer); timer = 0; if (over) return;
+        const fields = Object.fromEntries(FIELDS.map(k => [k, $('#f-' + k, d).value]));
+        DB.write(s => s.meta.put({ id: 'draft', item: x.id, isNew: !!isNew, fields, photo: got.data || '', drop: !!got.drop, shooting: !!got.shooting })).catch(e => console.warn('draft', e));
+      };
+      d.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(keep, 300); });
+      bindBoxPick(d); bindPhoto(d, got, touch, () => keep()); bindStep(d);
+      if (draft) {
+        for (const k of FIELDS) { const f = $('#f-' + k, d), v = draft.fields[k]; if (k !== 'box' || boxOf(v)) f.value = v; }
+        if (draft.photo) showPhoto(d, got, draft.photo); else if (draft.drop) $('#f-nophoto', d).click();
+        if (draft.shooting && native) lostShot().then(url => { if (url && !over) { showPhoto(d, got, url); keep(); native.photoDone(); toast('刚拍的照片也找回来了。'); } });
+        touch();
+      }
       let busy = false;
       $('form', d).onsubmit = async e => {
         e.preventDefault(); if (busy) return;
@@ -274,13 +293,28 @@
           Object.assign(n, { name, qty, price, boxId, place: v('f-place'), spec: v('f-spec'), buyDate: v('f-buy'), startDate: v('f-start'), expDate: v('f-exp'), demo: false });
           if (n.qty > 0 && x.qty === 0) n.rebuy = '';
           if (got.data) n.photo = uid(); else if (got.drop) n.photo = '';
-          await DB.write(s => { if (got.data) s.photos.put(dataToPhoto(n.photo, got.data)); if (old && old !== n.photo) s.photos.delete(old); s.items.put(n); });
+          over = true; clearTimeout(timer);
+          await DB.write(s => { s.meta.delete('draft'); if (got.data) s.photos.put(dataToPhoto(n.photo, got.data)); if (old && old !== n.photo) s.photos.delete(old); s.items.put(n); });
           if (old && old !== n.photo) dropUrl(old);
           const i = state.items.findIndex(y => y.id === n.id); if (i < 0) state.items.push(n); else state.items[i] = n;
           persist(); close(n);
-        } catch (err) { console.error(err); toast('没有保存成功，手机空间可能不够。'); } finally { busy = false; }
+        } catch (err) { over = false; console.error(err); toast('没有保存成功，手机空间可能不够。'); } finally { busy = false; }
       };
     });
+    document.removeEventListener('visibilitychange', hide); clearTimeout(timer);
+    if (!saved) { over = true; await dropDraft(); }
+    return saved;
+  }
+  const dropDraft = () => DB.write(s => s.meta.delete('draft')).catch(e => console.warn('draft', e));
+  // The photo taken while the app was gone: the Android app still has the file and serves it as /shot
+  const lostShot = () => fetch('shot').then(r => r.ok ? r.blob() : null).then(async b => b && b.size ? toData(await shrink(b)) : '').catch(e => { console.warn('shot', e); return ''; });
+  async function resumeDraft() {
+    const t = await DB.get('meta', 'draft').catch(() => null); if (!t) return;
+    const x = t.isNew ? blank({ id: t.item, boxId: state.boxes[0]?.id || '' }) : itemOf(t.item);
+    if (!x) return dropDraft();
+    const name = t.fields.name.trim(), a = await ask(name ? `“${name}”还没存好` : '有件东西还没存好', '上次填到一半，app 就关掉了。填过的都还在。', [['y', '接着填'], ['no', '不要了']]);
+    if (a === 'no') return dropDraft();
+    if (a === 'y') { const n = await itemForm(x, t.isNew, t); if (n) { render(); go('item-' + n.id); toast('存好了。'); } }
   }
   let asked = false;
   // The first day with something of their own, to count from until there is a backup
@@ -377,7 +411,7 @@
     await carry(n); render();
     const v = await sheet(n.qty ? `还剩${n.qty}份` : '最后一份用完了', `<p style="font-size:18px">记下了。要回购吗？</p><div class="stack" style="margin-top:14px"><button class="solid big wide" data-v="want">要，提醒我买</button><button class="big wide" data-v="no">先不买</button><label>用完的日期<input type="date" id="u-date" value="${e.date}" max="${L.today()}"></label><button class="wide" data-v="undo">${icon('undo')}点错了，撤销</button></div>`,
       (d, close) => {
-        $('#u-date', d).addEventListener('change', guard(async ev => { const t = ev.target.value, y = copy(itemOf(n.id)); if (!L.isDate(t) || t > L.today()) { ev.target.value = L.today(); toast('日期不能晚于今天。'); } L.moveFinish(y, y.log[y.log.length - 1], ev.target.value); await commit(y); }));
+        $('#u-date', d).addEventListener('change', guard(async ev => { const t = ev.target.value, y = copy(itemOf(n.id)); if (!L.isDate(t) || t > L.today()) { ev.target.value = L.today(); toast(t ? '日期不能晚于今天。' : '要有个日期，先记成今天。'); } L.moveFinish(y, y.log[y.log.length - 1], ev.target.value); await commit(y); }));
         d.addEventListener('input', ev => ev.stopPropagation(), true);
         $$('[data-v]', d).forEach(b => b.onclick = () => close(b.dataset.v));
       });
@@ -412,7 +446,10 @@
     const filename = `maoshouzhe-${L.today()}.json`;
     if (native) {
       native.backupStart();
-      for (let i = 0; i < text.length; i += 500000) native.backupPart(text.slice(i, i + 500000));
+      for (let i = 0, end; i < text.length; i = end) {
+        end = Math.min(text.length, i + 500000); if (/[\ud800-\udbff]/.test(text[end - 1]) && end < text.length) end--;   // never through an emoji
+        native.backupPart(text.slice(i, end));
+      }
       const ok = await new Promise(r => { window.appSaved = r; native.backupSave(filename); });
       if (!ok) { toast('没有保存文件。'); return; }
     } else if (downloads() || inFrame) {
@@ -506,7 +543,7 @@
     async notifyOn() {
       const ok = await new Promise(r => { window.appPermission = r; native.askNotify(); });
       if (ok) { native.setNotify(true, native.notifyHour()); render(); toast(`打开了，${who()}会记得叫你。`); }
-      else if (await ask('手机没有允许通知', '要在系统设置里允许“猫收着”发通知。', [['y', '去系统设置'], ['', '先算了']])) native.openNotifySettings();
+      else if (await ask('手机没有允许通知', '要在系统设置里允许“猫收着”发通知。', [['y', '去系统设置'], ['', '先算了']])) { allowing = true; native.openNotifySettings(); }
     },
     notifyOff() { native.setNotify(false, native.notifyHour()); render(); toast('关掉了。'); },
     notifyTest() { native.testNotify(); toast('发出去了，看看通知栏。'); },
@@ -539,7 +576,8 @@
   function syncNative() {
     if (!native) return;
     const list = L.reminders(state.items, L.today(), lead()), d = L.backupDay(state.items, state.set);
-    if (d && d >= L.today()) list.push({ key: 'backup:' + d, item: '', date: d, text: state.set.backup ? `该备份了，${who()}怕把东西弄丢` : '还没有备份过，存一份更放心' });
+    // Overdue: at the next hour of reminding. The key keeps the day it was due, so it is still sent only once
+    if (d) list.push({ key: 'backup:' + d, item: '', date: d < L.today() ? L.today() : d, text: state.set.backup ? `该备份了，${who()}怕把东西弄丢` : '还没有备份过，存一份更放心' });
     native.setReminders(JSON.stringify(list));
   }
   async function openShare() {
@@ -548,7 +586,15 @@
     try { const n = await linkForm(null, null, L.parseShare(t)); if (n) { render(); go('item-' + n.id); toast('存好了。'); } } finally { running = false; }
   }
   window.appShare = t => { shareText = String(t); openShare(); };
-  window.appResume = () => { if (ready && !$('dialog[open]') && document.activeElement !== $('#find')) render(); };
+  let allowing = false;   // sent to the system settings to allow notifications
+  function allowed() {
+    if (!allowing) return; allowing = false;
+    native.setNotify(true, native.notifyHour());
+    if (notifyOn()) toast(`打开了，${who()}会记得叫你。`); else native.setNotify(false, native.notifyHour());
+  }
+  window.appResume = () => {
+    allowed();
+    if (ready && !$('dialog[open]') && document.activeElement !== $('#find')) render(); };
   // The back key: closes a sheet, else goes up, else (false) leaves the app
   window.appBack = () => {
     const d = $$('dialog[open]').pop();
@@ -593,7 +639,8 @@
   (async () => {
     try { await DB.open(); if (await load()) { await mend(); await claim(); } else await seed(); }
     catch (e) { console.error(e); view.innerHTML = `<div class="empty">${svg('peek_b')}<h2>这里存不了东西</h2><p>这个浏览器不让网页保存数据。请关掉无痕模式，或者换成 Chrome 打开。</p></div>`; return; }
-    noteSince(); applyLook(); render(); downloads(); ready = true; openShare();
+    noteSince(); applyLook(); render(); downloads(); ready = true;
+    running = true; resumeDraft().catch(e => console.error(e)).finally(() => { running = false; openShare(); });
     if ('serviceWorker' in navigator && !inFrame && !native && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   })();
 })();

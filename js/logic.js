@@ -39,22 +39,34 @@
     const t = half(s).replace(/[¥￥,，\s元]/g, '');
     return /^\d+(\.\d+)?$/.test(t) && Number(t) < 1e8 ? Number(t) : null;
   }
-  // Finds "110抽*24包", "24包×110抽", "3kg", "500ml*2" in a product name
+  // Finds "110抽*24包", "24包×110抽", "3kg", "500ml*2", "2*500ml", "110抽24包", "500ml/瓶 2瓶装" in a product name
   const NOT_WORD = '(?![a-wyz]|x(?!\\s*\\d))';   // "100gb" is no 100 g, but the x in "500mlx2" multiplies
+  const PACKS = ['箱', '提', '盒', '袋', '包', '罐', '瓶', '卷'], PIECES = ['抽', '张', '片', '粒', '颗', '枚', '节'];
+  // Side by side without a sign: pieces and the pack they come in, or what one pack holds ("/瓶") and how many of that pack.
+  // Not a weight beside a pack: "750g 30包" is usually the total
+  const belong = (a, b) => b.nums.length === 1 && b.units.length === 1 && PACKS.includes(b.units[0]) && (a.per ? a.per === b.units[0] : a.units.length === 1 && PIECES.includes(a.units[0]));
   function findAmount(name) {
-    const num = '\\d+(?:\\.\\d+)?';
+    const num = '\\d+(?:\\.\\d+)?', text = String(name);
     const part = `(${num})\\s*(${UNIT_RE})${NOT_WORD}(?:\\s*[/／每]\\s*(?:${UNIT_RE}))?`;
-    const re = new RegExp(`${part}(?:\\s*[*xX×✕]\\s*${num}\\s*(?:(?:${UNIT_RE})${NOT_WORD}(?:\\s*[/／]\\s*(?:${UNIT_RE}))?)?)*`, 'gi');
-    let best = null;
-    for (const m of String(name).matchAll(re)) {
-      const nums = [], units = [];
+    const re = new RegExp(`(?:(?<![\\w.])(?:${num}\\s*[*xX×✕]\\s*)+)?${part}(?:\\s*[*xX×✕]\\s*${num}\\s*(?:(?:${UNIT_RE})${NOT_WORD}(?:\\s*[/／]\\s*(?:${UNIT_RE}))?)?)*`, 'gi');
+    const found = [];
+    for (const m of text.matchAll(re)) {
+      let nums = [], units = [];
       for (const p of m[0].split(/[*xX×✕]/)) {
         const q = p.trim().match(new RegExp(`^(${num})\\s*(${UNIT_RE})?`, 'i'));
         if (!q) continue;
-        nums.push(q[1]); if (q[2]) units.push(ALIAS.get(q[2].toLowerCase()) || q[2]);
+        const u = q[2] && (ALIAS.get(q[2].toLowerCase()) || q[2]);
+        if (u && UNITS[u].kind === 'length' && !units.length) nums = [];   // "20x30cm" is a size
+        nums.push(q[1]); if (u) units.push(u);
       }
-      const unit = units.reduce((a, b) => rank(b) > rank(a) ? b : a);
-      const c = { amount: nums.join('×'), unit, parts: nums.length, r: rank(unit) };
+      const per = m[0].match(new RegExp(`[/／每]\\s*(${UNIT_RE})$`, 'i'));
+      const c = { nums, units, per: per && (ALIAS.get(per[1].toLowerCase()) || per[1]), end: m.index + m[0].length }, last = found[found.length - 1];
+      if (last && /^装?\s*$/.test(text.slice(last.end, m.index)) && (belong(last, c) || belong(c, last))) Object.assign(last, { nums: [...last.nums, ...nums], units: [...last.units, ...units], per: null, end: c.end });
+      else found.push(c);
+    }
+    let best = null;
+    for (const { nums, units } of found) {
+      const unit = units.reduce((a, b) => rank(b) > rank(a) ? b : a), c = { amount: nums.join('×'), unit, parts: nums.length, r: rank(unit) };
       if (!best || c.parts > best.parts || (c.parts === best.parts && c.r > best.r)) best = c;
     }
     return best && { amount: best.amount, unit: best.unit };

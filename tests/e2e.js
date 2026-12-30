@@ -128,6 +128,30 @@ let fails = 0;
         assert.deepEqual(bad, [], r); if (w === 320) await h.shot('w320-' + r);
       }
     }, { viewport: { width: w, height: 700 } })),
+    T('a half filled form survives the app being closed', async h => {
+      const draft = () => h.p.evaluate(() => DB.get('meta', 'draft')), until = async f => { for (let i = 0; i < 60; i++) { if (f(await draft())) return; await h.p.waitForTimeout(50); } throw new Error('draft: ' + f); }, kept = n => until(x => x && x.fields.name === n), gone = () => until(x => !x);
+      const png = await h.p.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 60; c.getContext('2d').fillRect(0, 0, 60, 60); return c.toDataURL().split(',')[1]; });
+      await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '新毛巾'); await h.p.fill('#f-place', '柜子'); await h.p.fill('#f-exp', '2030-01-02'); await h.p.selectOption('#f-box', { label: '杂物' }); await h.tap('[data-step="1"]');
+      await h.p.locator('input[aria-label=从相册选]').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }); await until(x => x && x.photo && x.fields.qty === '2');
+      await h.p.reload(); await h.has('“新毛巾”还没存好'); await h.shot('draft'); await h.btn('关闭'); await h.p.reload(); await h.btn('接着填'); await h.p.waitForSelector('#f-prev img[src^=data]'); assert.deepEqual([await h.p.inputValue('#f-place'), await h.p.inputValue('#f-qty'), await h.p.inputValue('#f-exp')], ['柜子', '2', '2030-01-02']);
+      await h.btn('收好'); await h.has('存好了'); const x = await h.item('新毛巾'); assert.deepEqual([x.qty, x.boxId, !!x.photo], [2, 'demo-box2', true]); assert.equal(await draft(), undefined); await h.p.reload(); await h.p.waitForSelector('.act'); await h.p.waitForTimeout(150); assert.equal(await h.p.locator('dialog').count(), 0);
+      await h.go('item-demo-i5'); await h.btn('编辑'); await h.p.fill('#f-name', '酸奶'); await kept('酸奶'); await h.btn('关闭'); await h.btn('不要了'); await gone();   // given up: nothing left
+      await h.btn('编辑'); await h.p.fill('#f-name', '酸奶'); await kept('酸奶'); await h.p.reload(); await h.btn('接着填'); await h.btn('保存'); await h.has('存好了'); assert.equal((await h.item('酸奶')).id, 'demo-i5'); assert.equal(await h.item('牛奶'), undefined);
+      await h.btn('编辑'); await h.p.fill('#f-name', '算了'); await kept('算了'); await h.p.reload(); await h.btn('不要了'); await gone();
+    }),
+    T('Android app: a photo taken while the app was closed, notifications allowed later, overdue backup, emoji', async h => {
+      await h.p.addInitScript(() => { const n = window.N = { sys: false, on: false, parts: [], list: [] }; window.MaoNative = { setReminders: j => { n.list = JSON.parse(j); }, notifyOn: () => n.on && n.sys, notifyHour: () => 9, setNotify(o) { n.on = o; }, askNotify() { setTimeout(() => appPermission(n.sys), 10); }, openNotifySettings() { n.opened = (n.opened || 0) + 1; }, setLook() {}, photoDone() { n.done = true; }, backupStart() { n.parts = []; }, backupPart(s) { n.parts.push(s); }, backupSave() { setTimeout(() => appSaved(true), 10); } }; });
+      const png = Buffer.from(await h.p.evaluate(() => { const c = document.createElement('canvas'); c.width = 90; c.height = 60; c.getContext('2d').fillRect(0, 0, 90, 60); return c.toDataURL().split(',')[1]; }), 'base64');
+      await h.p.route('**/shot', r => r.fulfill({ contentType: 'image/jpeg', body: png }));
+      await h.p.reload(); await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '台灯'); const [c] = await Promise.all([h.p.waitForEvent('filechooser'), h.p.locator('input[aria-label=拍照]').click()]); assert(c); for (let i = 0; i < 60 && !(await h.p.evaluate(() => DB.get('meta', 'draft').then(x => x && x.shooting))); i++) await h.p.waitForTimeout(50);
+      await h.p.reload(); await h.btn('接着填'); await h.has('照片也找回来了'); assert.equal(await h.p.evaluate(() => N.done), true); await h.btn('收好'); await h.has('存好了'); assert((await h.item('台灯')).photo);
+      await h.go('set'); await h.tap('[data-act=notifyOn]'); await h.btn('去系统设置'); await h.p.waitForFunction(() => N.opened === 1); await h.p.evaluate(() => appResume()); assert.equal(await h.p.evaluate(() => N.on), false);
+      await h.tap('[data-act=notifyOn]'); await h.btn('去系统设置'); await h.p.waitForFunction(() => N.opened === 2); await h.p.evaluate(() => { N.sys = true; appResume(); }); await h.p.waitForSelector('[data-act=notifyOff]'); await h.has('会记得叫你');
+      await h.p.evaluate(async d => { const s = await DB.get('meta', 'settings'); await DB.write(t => t.meta.put({ ...s, since: d, backup: '', later: '' })); }, L.addDays(L.today(), -20)); await h.p.reload(); await h.p.waitForFunction(() => N.list.length); assert.deepEqual((await h.p.evaluate(() => N.list)).filter(e => !e.item).map(e => [e.key, e.date]), [['backup:' + L.addDays(L.today(), -13), L.today()]]);
+      await h.p.evaluate(async () => { const x = await DB.get('items', 'demo-i4'); await DB.write(t => t.items.put({ ...x, place: '😀'.repeat(300000) })); }); await h.p.reload(); await h.go('set'); await h.btn('导出备份'); await h.has('备份导出了');
+      assert(await h.p.evaluate(() => N.parts.length > 1 && N.parts.every(s => s.isWellFormed()) && JSON.parse(N.parts.join('')).items.some(x => x.place.length === 600000)));
+    }),
+    T('clearing the date says what happened', async h => { await h.go('item-demo-i5'); await h.btn('用完了'); await h.p.fill('#u-date', ''); await h.has('要有个日期，先记成今天'); assert.equal(await h.p.inputValue('#u-date'), L.today()); await h.btn('先不买'); }),
     T('search', async h => {
       const names = () => h.p.locator('#found .it b:first-child').allInnerTexts();
       await h.p.fill('#find', '电池'); await h.has('找到1件'); assert.equal(await h.p.locator('.bx').first().isVisible(), false); await h.shot('search'); await h.tap('#found .it'); await h.p.waitForSelector('.act'); assert.equal(await h.txt('h1'), '五号电池');
