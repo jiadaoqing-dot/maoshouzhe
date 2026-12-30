@@ -1,7 +1,7 @@
 """Writes the icons' web manifests and sw.js (offline file list + version). Run after every change."""
 import base64, hashlib, json, pathlib
 R = pathlib.Path(__file__).resolve().parent.parent
-for c in 'abcd':
+for c in 'abcdefgh':
     (R / f'app-{c}.webmanifest').write_text(json.dumps({'id': './', 'name': '猫收着', 'short_name': '猫收着', 'lang': 'zh-CN', 'start_url': './index.html', 'scope': './', 'display': 'standalone',
         'background_color': '#f6eedc', 'theme_color': '#f6eedc', 'icons': [{'src': f'icons/{c}-{s}.png', 'sizes': f'{s}x{s}', 'type': 'image/png', 'purpose': p} for s in (192, 512) for p in ('any', 'maskable')]}, ensure_ascii=False, indent=1), encoding='utf-8', newline='\n')
 photos = {p.stem: 'data:image/jpeg;base64,' + base64.b64encode(p.read_bytes()).decode() for p in sorted(R.glob('samples/*.jpg'))}

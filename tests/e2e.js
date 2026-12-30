@@ -151,9 +151,18 @@ let fails = 0;
       await h.btn('过几天再说'); await h.has('7天后再说'); assert.equal(await tip(), 0); await again(); assert.equal(await tip(), 0);
       await set({ later: L.today(), backup: ago(31) }); await again(); await h.has('已经31天没备份了'); await Promise.all([h.p.waitForEvent('download'), h.btn('现在备份')]); await h.has('备份导出了'); assert.equal(await tip(), 0); assert.equal((await get()).backup, L.today());
     }),
-    T('animation, all cats', async h => {
-      for (const c of 'bacd') { await h.p.evaluate(async c => { const s = await DB.get('meta', 'settings'); s.cat = c; await DB.write(o => o.meta.put(s)); }, c); await h.go('item-demo-i6'); await h.p.reload(); await h.p.getByRole('button', { name: '用完了', exact: true }).tap(); await h.p.waitForTimeout(1250); await h.p.screenshot({ path: out ? `${out}/anim-${c}.png` : undefined }); await h.has(/^还剩\d份/); await h.btn('先不买'); await h.p.waitForFunction(() => !document.querySelector('dialog')); }
-    }, { reducedMotion: 'no-preference' }),
+    T('the food characters: look, words, icons, backup', async h => {
+      for (const [k, n] of [['e', '饭团'], ['f', '荷包蛋'], ['g', '吐司'], ['h', '草莓']]) {
+        await h.go('set'); await h.tap(`[data-act=cat][data-v=${k}]`); await h.p.waitForSelector(`[data-v=${k}][aria-pressed=true]`); assert.equal(await h.p.locator('link[rel=manifest]').getAttribute('href'), `app-${k}.webmanifest`);
+        for (const u of [`icons/${k}-192.png`, `icons/${k}-512.png`, `app-${k}.webmanifest`]) assert.equal(await h.p.evaluate(u => fetch(u).then(r => r.status), u), 200, u);
+        if (k === 'h') await h.shot('food-set'); await h.go('home'); await h.p.getByRole('button', { name: '摸摸' + n }).tap(); await h.p.waitForTimeout(80); await h.shot('food-' + k); await h.p.fill('#find', 'zzz'); await h.has(n + '翻遍了'); await h.btn('清空搜索');
+      }
+      await h.go('item-demo-i5'); await h.btn('用完了'); await h.btn('点错了，撤销'); await h.has('草莓又抱回来了'); await h.p.reload(); await h.go('home'); await h.p.getByRole('button', { name: '摸摸草莓' }).waitFor();
+      await h.go('set'); const [d] = await Promise.all([h.p.waitForEvent('download'), h.btn('导出备份')]); assert.equal(L.readBackup(fs.readFileSync(await d.path(), 'utf8')).settings.cat, 'h');
+    }),
+    ...['bacd', 'efgh'].map(set => T('animation, ' + set, async h => {
+      for (const c of set) { await h.p.evaluate(async c => { const s = await DB.get('meta', 'settings'); s.cat = c; await DB.write(o => o.meta.put(s)); }, c); await h.go('item-demo-i6'); await h.p.reload(); await h.p.getByRole('button', { name: '用完了', exact: true }).tap(); await h.p.waitForTimeout(1250); await h.p.screenshot({ path: out ? `${out}/anim-${c}.png` : undefined }); await h.has(/^还剩\d份/); await h.btn('先不买'); await h.p.waitForFunction(() => !document.querySelector('dialog')); }
+    }, { reducedMotion: 'no-preference' })),
     T('photos of the first version are repaired', async h => {
       await h.p.evaluate(async () => {
         const all = await DB.all('photos'), s = await DB.get('meta', 'settings'), x = (await DB.all('items'))[3]; s.photoFormat = 0; const mine = { ...x, id: 'mine', name: '我拍的', demo: false, photo: 'my-photo' };

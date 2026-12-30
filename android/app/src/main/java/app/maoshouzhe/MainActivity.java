@@ -157,12 +157,12 @@ public class MainActivity extends Activity {
 
     File backup() { return new File(getCacheDir(), "backup.json"); }
 
-    // The launcher icon follows the chosen cat. Changed only when the app leaves the screen: some launchers close an app whose icon changes.
+    // The launcher icon follows the chosen character. Changed only when the app leaves the screen: some launchers close an app whose icon changes.
     @Override protected void onStop() {
         super.onStop();
         if (cat.isEmpty() || picking != null || saving) return;
         PackageManager m = getPackageManager();
-        for (String pass : new String[] { "on", "off" }) for (String k : new String[] { "a", "b", "c", "d" }) {
+        for (String pass : new String[] { "on", "off" }) for (String k : new String[] { "a", "b", "c", "d", "e", "f", "g", "h" }) {
             boolean want = k.equals(cat); if (want != pass.equals("on")) continue;
             ComponentName n = new ComponentName(this, "app.maoshouzhe.Icon_" + k);
             int now = m.getComponentEnabledSetting(n), to = want ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
@@ -214,9 +214,9 @@ public class MainActivity extends Activity {
                 catch (ActivityNotFoundException | SecurityException e) { say("请到系统设置的应用列表里找“猫收着”。"); }
             });
         }
-        @JavascriptInterface public void testNotify() { Reminders.show(MainActivity.this, "喵，通知是通的", "东西快用完或快过期时，猫会这样叫你。", "remind"); }
+        @JavascriptInterface public void testNotify() { Reminders.show(MainActivity.this, "通知是通的", "东西快用完或快过期时，会这样叫你。", "remind"); }
         @JavascriptInterface public void setLook(String color, String k) {
-            if (!color.matches("#[0-9a-f]{6}") || !k.matches("[abcd]")) return;
+            if (!color.matches("#[0-9a-f]{6}") || !k.matches("[a-h]")) return;
             runOnUiThread(() -> { cat = k; root.setBackgroundColor(Color.parseColor(color)); getPreferences(0).edit().putInt("color", Color.parseColor(color)).apply(); });
         }
     }

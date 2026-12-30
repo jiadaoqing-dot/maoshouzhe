@@ -294,7 +294,7 @@
       items.forEach(x => { x.boxId = x.boxId || b.id; });
     }
     const s = j.settings || {};
-    return { boxes, items, photos, settings: { theme: ['cream', 'pink', 'matcha'].includes(s.theme) ? s.theme : 'cream', cat: ['a', 'b', 'c', 'd'].includes(s.cat) ? s.cat : 'b', low: days(s.low, 7), exp: days(s.exp, 14) }, exported: date(j.exported) };
+    return { boxes, items, photos, settings: { theme: ['cream', 'pink', 'matcha'].includes(s.theme) ? s.theme : 'cream', cat: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].includes(s.cat) ? s.cat : 'b', low: days(s.low, 7), exp: days(s.exp, 14) }, exported: date(j.exported) };
   }
 
   // Adds a backup to what is here without losing either side. Same record: kept once. Changed on one side: mine stays, the

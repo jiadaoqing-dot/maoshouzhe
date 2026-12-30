@@ -8,7 +8,8 @@
   const icon = n => svg('i_' + n, '0 0 512 512', 'i');
   const rule = () => `<svg class="rule" viewBox="0 0 1000 20" preserveAspectRatio="none" aria-hidden="true">${ART.rule}</svg>`;
   const LOOKS = { cream: ['米白', '#f6eedc'], pink: ['浅粉', '#f9dcdc'], matcha: ['抹茶绿', '#d3dfb4'] };
-  const CATS = { b: '叼瓶猫', a: '纸箱猫', c: '罐装猫', d: '打勾猫' };
+  const CATS = { b: '叼瓶猫', a: '纸箱猫', c: '罐装猫', d: '打勾猫', e: '饭团', f: '荷包蛋', g: '吐司', h: '草莓' };
+  const isCat = () => 'abcd'.includes(state.set.cat), who = () => isCat() ? '猫' : CATS[state.set.cat];
   const state = { boxes: [], items: [], set: { id: 'settings', theme: 'cream', cat: 'b', low: 7, exp: 14 } };
   const copy = o => JSON.parse(JSON.stringify(o));
   const native = window.MaoNative;   // only inside the Android app
@@ -79,13 +80,17 @@
     b: ['空瓶子放着别动，我来收。', '没有空瓶子。我先闻闻快递箱。', '家里很满，我很闲。'],
     a: ['盒子归你，箱子归我。', '又买？……我是说，买得好。', '这个箱子尺寸不错。'],
     c: ['我不胖，是罐子小。', '密封保存，保质期很长。', '别拧盖子，谢谢。'],
-    d: ['今天的事都办完了，尾巴为证。', '一切尽在掌握，喵。', '勾一下，心情就好。']
+    d: ['今天的事都办完了，尾巴为证。', '一切尽在掌握，喵。', '勾一下，心情就好。'],
+    e: ['捏得紧紧的，东西一件也不会掉。', '海苔是我的口袋。', '吃饱了才有力气收东西。'],
+    f: ['今天也是圆圆满满的一天。', '我负责发光，你负责收好。', '别翻面，我会害羞。'],
+    g: ['刚出炉，精神很好！', '早餐吃了吗？家里还有面包吗？', '黄油借你，记得还。'],
+    h: ['甜的东西，要放在第一格。', '我身上的点点，都是记事的。', '收好啦，奖励你一颗草莓。']
   };
   let lineNo = 0, query = '';
   function found() {
     const xs = L.search(state.items, state.boxes, query), box = $('#found'), on = !!query.trim();
     box.hidden = !on; $('#rest').hidden = on; $('[data-act=clearFind]').hidden = !query;
-    box.innerHTML = !on ? '' : xs.length ? `<p class="soft" role="status">找到${xs.length}件</p><div class="list">${xs.map(x => row(x, true)).join('')}</div>` : `<div class="empty">${svg('peek_' + state.set.cat)}<h2 role="status">猫翻遍了，没找到</h2><p class="soft">换个词试试，也可以搜位置，比如“吊柜”。</p></div>`;
+    box.innerHTML = !on ? '' : xs.length ? `<p class="soft" role="status">找到${xs.length}件</p><div class="list">${xs.map(x => row(x, true)).join('')}</div>` : `<div class="empty">${svg('peek_' + state.set.cat)}<h2 role="status">${who()}翻遍了，没找到</h2><p class="soft">换个词试试，也可以搜位置，比如“吊柜”。</p></div>`;
     fillPhotos(box);
   }
   function backupTip() {
@@ -99,11 +104,11 @@
     const hasDemo = state.items.some(x => x.demo) || state.boxes.some(b => b.demo);
     const boxes = state.boxes.map(b => {
       const xs = inBox(b.id), show = xs.slice().sort((p, q) => !!q.photo - !!p.photo || q.created - p.created).slice(0, 3), warn = xs.filter(x => alertsOf(x).length).length;
-      return `<button class="bx" data-go="box-${b.id}" aria-label="${esc(b.name)}，${xs.length}件${warn ? `，${warn}件要留意` : ''}">${svg('bb' + b.look, '0 0 400 340')}<span class="in" data-n="${show.length}">${show.map(x => photo(x)).join('') || svg('peek_' + state.set.cat, '95 40 320 265', 'peek')}</span>${svg('bf' + b.look, '0 0 400 340')}<span class="lb"><span class="hand">${esc(b.name)}</span><span class="soft">${xs.length ? xs.length + '件' : '空的，除了猫'}${warn ? ` <b class="tag on">${warn}件留意</b>` : ''}</span></span></button>`;
+      return `<button class="bx" data-go="box-${b.id}" aria-label="${esc(b.name)}，${xs.length}件${warn ? `，${warn}件要留意` : ''}">${svg('bb' + b.look, '0 0 400 340')}<span class="in" data-n="${show.length}">${show.map(x => photo(x)).join('') || svg('peek_' + state.set.cat, '95 40 320 265', 'peek')}</span>${svg('bf' + b.look, '0 0 400 340')}<span class="lb"><span class="hand">${esc(b.name)}</span><span class="soft">${xs.length ? xs.length + '件' : '空的，除了' + who()}${warn ? ` <b class="tag on">${warn}件留意</b>` : ''}</span></span></button>`;
     }).join('');
-    view.innerHTML = `<div class="hero"><div><h1>猫收着</h1><p class="say" aria-live="polite">${esc(lines[lineNo % lines.length])}</p></div><button class="cat" data-act="purr" aria-label="摸摸猫">${svg('big_' + state.set.cat)}</button></div>${rule()}
+    view.innerHTML = `<div class="hero"><div><h1>猫收着</h1><p class="say" aria-live="polite">${esc(lines[lineNo % lines.length])}</p></div><button class="cat" data-act="purr" aria-label="摸摸${who()}">${svg('big_' + state.set.cat)}</button></div>${rule()}
       ${state.items.length ? `<div class="find">${icon('search')}<input id="find" type="search" enterkeyhint="search" autocomplete="off" maxlength="60" aria-label="找东西" placeholder="找东西，比如：电池" value="${esc(query)}"><button class="bare" data-act="clearFind" aria-label="清空搜索" hidden>${icon('close')}</button></div>` : ''}<div id="found" hidden></div><div id="rest">
-      ${iOS && !onHome && !inFrame ? `<div class="tip" id="tip-home"><b>先把猫请到桌面，再开始用</b><p>点 Safari 的分享按钮，选“添加到主屏幕”，以后从桌面图标打开。留在这个网页里记的东西，过一阵可能会被 Safari 清掉，也不会带到桌面版里。</p></div>` : ''}
+      ${iOS && !onHome && !inFrame ? `<div class="tip" id="tip-home"><b>先把${who()}请到桌面，再开始用</b><p>点 Safari 的分享按钮，选“添加到主屏幕”，以后从桌面图标打开。留在这个网页里记的东西，过一阵可能会被 Safari 清掉，也不会带到桌面版里。</p></div>` : ''}
       ${backupTip()}
       ${hasDemo ? `<div class="demo tip"><p>现在放的是示例，随便点着玩。</p><button data-act="clearDemo">清空示例</button></div>` : ''}
       ${parts.length ? `<button class="card note" data-go="remind">${icon('bell')}<span><b>${parts.map(p => `${p[0]}件${p[1]}`).join('，')}</b><span class="soft">点开看看</span></span></button>` : ''}
@@ -113,7 +118,7 @@
   function pageBox(b) {
     const xs = inBox(b.id).sort((p, q) => alertsOf(q).length - alertsOf(p).length || q.created - p.created);
     view.innerHTML = `<header class="top"><button class="bare" data-act="back" aria-label="返回">${icon('back')}</button><h1>${esc(b.name)}</h1><button class="bare" data-act="editBox" data-id="${b.id}" aria-label="改名或删除盒子">${icon('pencil')}</button></header>
-      ${xs.length ? `<div class="list">${xs.map(x => row(x)).join('')}</div>` : `<div class="empty">${svg('peek_' + state.set.cat)}<h2>盒子空着，猫先住下了</h2><p class="soft">放点东西进来，它就会让位。</p><button class="solid" data-act="add" data-box="${b.id}">${icon('plus')}放第一件东西</button></div>`}`;
+      ${xs.length ? `<div class="list">${xs.map(x => row(x)).join('')}</div>` : `<div class="empty">${svg('peek_' + state.set.cat)}<h2>盒子空着，${who()}先住下了</h2><p class="soft">放点东西进来，它就会让位。</p><button class="solid" data-act="add" data-box="${b.id}">${icon('plus')}放第一件东西</button></div>`}`;
   }
   const trendText = t => !t ? '' : t.dir === 'na' ? '<span class="soft">这次的规格单位和上次不同，没法比涨跌</span>' : t.dir === 'same' ? '<span class="soft">和上次一样</span>'
     : `<span class="${t.dir === 'up' ? 'warn' : 'good'}"><b>${t.dir === 'up' ? '↑ 涨了' : '↓ 降了'}</b> ${L.money(t.diff)}${t.per ? '/' + t.per : ''}${t.pct == null ? '' : `（${t.pct < 1 ? '不到1' : Math.round(t.pct)}%）`}</span>`;
@@ -157,7 +162,7 @@
       const xs = state.items.map(x => [x, alertsOf(x).find(a => types.includes(a.type))]).filter(p => p[1]).sort((a, b) => a[1].date < b[1].date ? -1 : 1);
       return xs.length ? `<div class="sec" style="margin-top:22px"><h2>${t}</h2>${types[0] === 'buy' ? `<button data-act="copyList">${icon('paste')}复制清单</button>` : ''}</div><div class="list">${xs.map(p => row(p[0], true)).join('')}</div>` : '';
     }).join('');
-    view.innerHTML = `<h1>提醒</h1>${html || `<div class="empty">${svg('walk0_' + state.set.cat, '30 0 600 470')}<h2>没事，猫去巡逻了</h2><p class="soft">有东西快用完或快过期时，会出现在这里。</p></div>`}
+    view.innerHTML = `<h1>提醒</h1>${html || `<div class="empty">${svg('walk0_' + state.set.cat, '30 0 600 470')}<h2>没事，${who()}去巡逻了</h2><p class="soft">有东西快用完或快过期时，会出现在这里。</p></div>`}
       <p class="soft" style="margin-top:22px">提前${state.set.low}天提醒快用完，提前${state.set.exp}天提醒快过期。可以在设置里改。</p>${native && !notifyOn() ? `<button class="wide" style="margin-top:12px" data-act="notifyOn">${icon('bell')}打开手机通知</button>` : ''}`;
   }
   const opts = (list, v) => list.map(n => `<option value="${n}" ${n === v ? 'selected' : ''}>提前${n}天</option>`).join('');
@@ -169,7 +174,7 @@
       ${native ? `<div class="stack" style="margin-top:12px">${notifyOn() ? `<label>每天几点提醒<select id="hour">${[7, 8, 9, 12, 18, 20, 21].map(n => `<option value="${n}" ${n === native.notifyHour() ? 'selected' : ''}>${n}点左右</option>`).join('')}</select></label><button class="wide" data-act="notifyTest">${icon('bell')}发一条试试</button><button class="wide" data-act="notifyOff">关掉手机通知</button>` : `<button class="wide solid" data-act="notifyOn">${icon('bell')}打开手机通知</button><p class="soft">不打开 app 也能收到提醒，一天最多一条。</p>`}</div>` : ''}
       ${rule()}<h2 style="margin-bottom:10px">备份</h2><p class="soft" style="margin-bottom:12px">${native ? '东西和照片只存在这台手机里。卸载或换手机前，先导出一份。' : onHome ? '东西和照片只存在这台手机里。删掉桌面图标、清除网站数据或换手机前，先导出一份。' : '东西和照片只存在这台设备的浏览器里。清除浏览数据或换手机前，先导出一份。'}</p><div class="stack"><button class="wide" data-act="export">${icon('down')}导出备份（含照片）</button><span class="btn wide file">${icon('up')}导入备份<input type="file" id="importFile" aria-label="选择备份文件"></span></div><p class="soft" style="margin-top:10px">${s.backup ? `上次导出：${showDate(s.backup)}` : '还没有导出过。'}</p>
       ${state.items.some(x => x.demo) || state.boxes.some(b => b.demo) ? `${rule()}<button class="wide" data-act="clearDemo">${icon('trash')}清空示例</button>` : ''}
-      <p class="soft" style="margin-top:26px">没有账号，没有广告，没有统计。猫也不会说出去。<br>标题字体：小赖字体（SIL OFL 1.1）</p>`;
+      <p class="soft" style="margin-top:26px">没有账号，没有广告，没有统计。${who()}也不会说出去。<br>标题字体：小赖字体（SIL OFL 1.1）</p>`;
   }
 
   /* ---------- routing ---------- */
@@ -302,7 +307,7 @@
     const h = l ? L.latest(l) : { total: p?.total, amount: p?.amount, unit: p?.unit };
     const like = !item && p && state.items.find(x => p.name.includes(x.name));
     return sheet(l ? '编辑链接' : p ? '核对一下' : '加链接', `<form class="stack" novalidate>
-      ${p ? `<p class="tip">${p.url || p.name ? '猫拆出了这些，看看对不对。' : '没认出链接，请自己填。'}${p.total == null ? '价格没找到，要补一下。' : ''}</p>` : ''}
+      ${p ? `<p class="tip">${p.url || p.name ? who() + '拆出了这些，看看对不对。' : '没认出链接，请自己填。'}${p.total == null ? '价格没找到，要补一下。' : ''}</p>` : ''}
       ${item ? '' : `<label>记到哪件东西下面<select id="l-item"><option value="">＋ 新的东西</option>${state.items.map(x => `<option value="${x.id}" ${x === like ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label><div id="l-new" class="stack">${inp('l-name', '新东西叫什么', p?.name || '', 'maxlength="80"')}${boxPick(state.boxes[0]?.id)}</div>`}
       ${inp('l-title', '商品名', l ? l.title : p?.name || '', 'maxlength="80"')}<div class="two">${inp('l-plat', '平台', l ? l.platform : p?.platform || '', 'maxlength="20" list="plats" placeholder="比如：超市"')}<datalist id="plats">${['淘宝', '天猫', '京东', '拼多多', '抖音', '超市'].map(x => `<option>${x}`).join('')}</datalist>${inp('l-url', '链接', l ? l.url : p?.url || '', 'inputmode="url" autocomplete="off" placeholder="https://"')}</div>
       ${priceFields(h)}<p class="err" id="e-l" role="alert"></p><div class="foot"><button class="solid big wide">保存</button></div></form>`,
@@ -351,7 +356,7 @@
   async function carry(x) {
     const d = document.createElement('dialog'); d.className = 'stage';
     const c = state.set.cat, vb = '0 0 640 470', w = innerWidth;
-    d.innerHTML = `<div class="in"><h2>${esc(x.name)}，收走了</h2><svg class="floor" viewBox="0 0 1000 20" preserveAspectRatio="none">${ART.rule}</svg><div class="prop">${photo(x)}</div><div class="walk">${svg('walk0_' + c, vb)}${svg('walk1_' + c, vb)}<div class="prop" style="left:54px;top:115px" hidden>${photo(x)}</div>${svg('fangs', vb, 'fang')}</div></div>`;
+    d.innerHTML = `<div class="in"><h2>${esc(x.name)}，收走了</h2><svg class="floor" viewBox="0 0 1000 20" preserveAspectRatio="none">${ART.rule}</svg><div class="prop">${photo(x)}</div><div class="walk">${svg('walk0_' + c, vb)}${svg('walk1_' + c, vb)}<div class="prop" style="left:54px;top:115px" hidden>${photo(x)}</div>${svg(isCat() ? 'fangs' : 'hold', vb, 'fang')}</div></div>`;
     $$('.prop .ph', d).forEach(p => { p.style.width = p.style.height = '100%'; });
     document.body.append(d); fillPhotos(d); d.showModal();
     let skip; const skipped = new Promise(r => { skip = r; }); d.addEventListener('click', skip); d.addEventListener('close', skip);
@@ -380,7 +385,7 @@
     if (v) { const y = copy(itemOf(n.id)); y.rebuy = v; await commit(y); if (v === 'want') toast('放进“该买了”了。'); }
     render();
   }
-  async function undo(id, log) { const y = copy(itemOf(id)); L.undoFinish(y, log); await commit(y); render(); toast('撤销了，猫又叼回来了。'); }
+  async function undo(id, log) { const y = copy(itemOf(id)); L.undoFinish(y, log); await commit(y); render(); toast(isCat() ? '撤销了，猫又叼回来了。' : `撤销了，${who()}又抱回来了。`); }
 
   // Taps on "减1" that can still be taken back, newest last. Any other change to the item replaces the object and ends that.
   let taken = { item: null, steps: [] };
@@ -488,7 +493,7 @@
     async newPrice({ id, link }) {
       const l = itemOf(id).links.find(y => y.id === link), h = L.latest(l);
       const r = await sheet('现在多少钱？', `<form class="stack" novalidate><p class="soft">上次 ${showDate(h.date)}：${L.money(h.total)}${h.amount ? `，${h.amount} ${h.unit}` : ''}</p>${priceFields({ ...h, total: '' })}<p class="err" id="e-n" role="alert"></p><button class="solid big wide">记下新价格</button></form>`, (d, close) => { bindPrice(d); $('form', d).onsubmit = e => { e.preventDefault(); const { rec, bad } = readPrice(d); $('#e-n', d).textContent = bad; if (!bad) close(rec); }; });
-      if (!r) return; const n = copy(itemOf(id)), k = n.links.find(y => y.id === link); k.history.push(r); await commitOwn(n); render(); const t = L.trend(k); toast({ up: '涨价了，猫皱了皱眉。', down: '降价了，猫点了点头。', same: '价格没变。', na: '记下了。' }[t.dir]);
+      if (!r) return; const n = copy(itemOf(id)), k = n.links.find(y => y.id === link); k.history.push(r); await commitOwn(n); render(); const t = L.trend(k); toast({ up: `涨价了，${who()}皱了皱眉。`, down: `降价了，${who()}点了点头。`, same: '价格没变。', na: '记下了。' }[t.dir]);
     },
     async linkMore({ id, link }) {
       const l = itemOf(id).links.find(y => y.id === link), hs = l.history;
@@ -500,7 +505,7 @@
     async cat({ v }) { state.set.cat = v; lineNo = 0; applyLook(); await saveSet(); render(); },
     async notifyOn() {
       const ok = await new Promise(r => { window.appPermission = r; native.askNotify(); });
-      if (ok) { native.setNotify(true, native.notifyHour()); render(); toast('打开了，猫会记得叫你。'); }
+      if (ok) { native.setNotify(true, native.notifyHour()); render(); toast(`打开了，${who()}会记得叫你。`); }
       else if (await ask('手机没有允许通知', '要在系统设置里允许“猫收着”发通知。', [['y', '去系统设置'], ['', '先算了']])) native.openNotifySettings();
     },
     notifyOff() { native.setNotify(false, native.notifyHour()); render(); toast('关掉了。'); },
@@ -534,7 +539,7 @@
   function syncNative() {
     if (!native) return;
     const list = L.reminders(state.items, L.today(), lead()), d = L.backupDay(state.items, state.set);
-    if (d && d >= L.today()) list.push({ key: 'backup:' + d, item: '', date: d, text: state.set.backup ? '该备份了，猫怕把东西弄丢' : '还没有备份过，存一份更放心' });
+    if (d && d >= L.today()) list.push({ key: 'backup:' + d, item: '', date: d, text: state.set.backup ? `该备份了，${who()}怕把东西弄丢` : '还没有备份过，存一份更放心' });
     native.setReminders(JSON.stringify(list));
   }
   async function openShare() {
