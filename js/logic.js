@@ -23,7 +23,7 @@
   const perOf = kind => PER[kind] || [1, kind];
   // What a pack holds is the finer unit: 24包×110抽 is counted in 抽.
   const COARSE = ['箱', '提', '盒', '袋', '包', '罐', '瓶', '卷', '支', '条', '块', '个', '只'];
-  const rank = u => { const i = COARSE.indexOf(u); return i < 0 ? 99 : i; };
+  const rank = u => { if (u === '厘米') return -1; const i = COARSE.indexOf(u); return i < 0 ? 99 : i; };
   const ALIAS = new Map(Object.values(UNITS).flatMap(u => u.alias.map(a => [a, u.name])));
   const UNIT_RE = [...ALIAS.keys()].sort((a, b) => b.length - a.length).join('|');
 
@@ -58,14 +58,22 @@
     const re = new RegExp(`(?:(?<![\\w.])(?:${num}\\s*[*xX×✕]\\s*)+)?${part}(?:\\s*[*xX×✕]\\s*${num}\\s*(?:(?:${UNIT_RE})${NOT_WORD}(?:\\s*[/／]\\s*(?:${UNIT_RE}))?)?)*`, 'gi');
     const found = [];
     for (const m of text.matchAll(re)) {
-      let nums = [], units = [];
+      let parts = [];
       for (const p of m[0].split(/[*xX×✕]/)) {
         const q = p.trim().match(new RegExp(`^(${num})\\s*(${UNIT_RE})?`, 'i'));
         if (!q) continue;
         const u = q[2] && (ALIAS.get(q[2].toLowerCase()) || q[2]);
-        if (u && UNITS[u].kind === 'length' && !units.length) nums = [];   // "20x30cm" is a size
-        nums.push(q[1]); if (u) units.push(u);
+        // "20x30cm" is a size, not an amount
+        if (u === '厘米' && parts.length && !parts[parts.length - 1].u) { while (parts.length && !parts[parts.length - 1].u) parts.pop(); continue; }
+        if (u === '米' && !parts.some(x => x.u)) parts = [];
+        parts.push({ n: q[1], u });
       }
+      // So are "45cm*50cm", "1.5m*2m" and the width in "30cm*100m"
+      const count = u => parts.filter(x => x.u === u).length;
+      if (count('厘米') && parts.filter(x => x.u).length > 1) parts = parts.filter(x => x.u !== '厘米');
+      if (count('米') > 1) parts = parts.filter(x => x.u !== '米');
+      const nums = parts.map(x => x.n), units = parts.filter(x => x.u).map(x => x.u);
+      if (!units.length) continue;
       const per = m[0].match(new RegExp(`[/／每]\\s*(${UNIT_RE})$`, 'i'));
       const c = { nums, units, per: per && (ALIAS.get(per[1].toLowerCase()) || per[1]), end: m.index + m[0].length }, last = found[found.length - 1];
       if (last && /^装?\s*$/.test(text.slice(last.end, m.index)) && (belong(last, c) || belong(c, last))) Object.assign(last, { nums: [...last.nums, ...nums], units: [...last.units, ...units], per: null, end: c.end });
@@ -143,7 +151,8 @@
     return '';
   }
   function findPrice(text) {
-    const t = text.replace(/[￥¥][A-Za-z0-9]{6,}[￥¥]/g, ' ');       // 口令, not a price
+    const t = text.replace(/[￥¥][A-Za-z0-9]{6,}[￥¥]/g, ' ')        // 口令, not a price
+      .replace(/(?:满|减|省|返|券|优惠)\s*[¥￥]?\s*\d+(?:\.\d+)?(?![\d.]*\s*[%折])\s*(?:元|块钱)?/g, ' ');   // "满 200 减 30 元", "立减 10 元"
     const n = '(\\d{1,7}(?:\\.\\d{1,2})?)(?![\\d.]*[%折])';
     for (const re of [
       new RegExp(`(?:到手价?|券后价?|实付|拼单价?|活动价|秒杀价|现价|售价|价格|仅需|只要|单价)[^\\d\\n¥￥]{0,4}[¥￥]?\\s*${n}`),
@@ -245,6 +254,8 @@
     const d = addDays(from, set.backup ? 30 : 7); return set.later > d ? set.later : d;
   }
 
+  // With nothing left, nothing is in use and no day to run out is left
+  function empty(item) { if (!(item.qty > 0)) item.startDate = item.manualDate = ''; }
   function finish(item, date, id) {
     const e = { id, date, start: item.startDate && item.startDate <= date ? item.startDate : '', was: { startDate: item.startDate, rebuy: item.rebuy, manualDate: item.manualDate } };
     item.qty = Math.max(0, item.qty - 1);
@@ -260,7 +271,7 @@
     if (!(item.qty > 0)) return null;
     const was = { startDate: item.startDate, manualDate: item.manualDate };
     item.qty -= 1;
-    if (!item.qty) item.startDate = item.manualDate = '';
+    empty(item);
     return was;
   }
   function undoReduce(item, was) { item.qty += 1; item.startDate = was.startDate; item.manualDate = was.manualDate; }
@@ -270,15 +281,19 @@
   function undoFinish(item, id) {
     const e = id ? item.log.find(y => y.id === id) : newestFirst(item.log)[0]; if (!e) return;
     const last = e === item.log[item.log.length - 1]; item.log.splice(item.log.indexOf(e), 1);
-    item.qty += 1;
+    item.qty = Math.min(9999, item.qty + 1);
     if (item.startDate === e.now.startDate) item.startDate = e.was.startDate;
     if (item.manualDate === e.now.manualDate) item.manualDate = e.was.manualDate;
     if (last) item.rebuy = e.was.rebuy;
   }
   function moveFinish(item, e, date) {
-    if (item.startDate && item.startDate === e.now.startDate && e === item.log[item.log.length - 1]) item.startDate = e.now.startDate = date;
-    e.date = date;
-    if (e.start > date) e.start = '';
+    const next = item.log[item.log.indexOf(e) + 1], opened = e.now.startDate;
+    const since = y => { if (y.was.startDate) y.start = y.was.startDate <= y.date ? y.was.startDate : ''; else if (y.start > y.date) y.start = ''; };
+    e.date = date; since(e);
+    if (!opened) return;
+    // The next piece was opened the day this one ran out: it moves along
+    if (!next) { if (item.startDate === opened) item.startDate = e.now.startDate = date; }
+    else if (next.was.startDate === opened) { next.was.startDate = e.now.startDate = date; since(next); }
   }
 
   // A backup is a file from outside: keep only known fields of the right type
@@ -350,7 +365,7 @@
     return out;
   }
 
-  const api = { today, isDate, addDays, daysBetween, UNITS, CURRENCIES, currency, currencyName, parseAmount, parsePrice, findAmount, unitPrice, latest, compare, change, trend, money, safeUrl, parseShare, usagePace, predict, alerts, reminders, search, shoppingList, backupDay, finish, undoFinish, reduce, undoReduce, moveFinish, newestFirst, readBackup, backupVersion, merge };
+  const api = { today, isDate, addDays, daysBetween, UNITS, CURRENCIES, currency, currencyName, parseAmount, parsePrice, findAmount, unitPrice, latest, compare, change, trend, money, safeUrl, parseShare, usagePace, predict, alerts, reminders, search, shoppingList, backupDay, finish, empty, undoFinish, reduce, undoReduce, moveFinish, newestFirst, readBackup, backupVersion, merge };
   root.Logic = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

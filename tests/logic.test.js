@@ -153,7 +153,8 @@ test('amounts: a number in front, packs side by side, per pack', () => {
   const f = t => { const a = L.findAmount(t); return a && a.amount + a.unit; };
   eq(['2*500ml', '2*1000ml', '3×120g', '维达超韧抽纸3层110抽24包整箱', '24包110抽', '24包装 110抽', '500ml/瓶 2瓶装', '2瓶 500ml/瓶', '110抽/包 24包'].map(f), ['2×500毫升', '2×1000毫升', '3×120克', '110×24抽', '24×110抽', '24×110抽', '500×2毫升', '2×500毫升', '110×24抽']);
   // no guessing: totals, sizes, model numbers, other packs
-  eq(['每日坚果750g/30包', '卷纸10卷 1400克', '垫子20x30cm', 'A4*500张', '6提60卷', '500ml/瓶 2箱', '3层110抽'].map(f), ['750克', '1400克', '30厘米', '500张', '60卷', '500毫升', '110抽']);
+  eq(['每日坚果750g/30包', '卷纸10卷 1400克', '垫子20x30cm', 'A4*500张', '6提60卷', '500ml/瓶 2箱', '3层110抽'].map(f), ['750克', '1400克', null, '500张', '60卷', '500毫升', '110抽']);
+  eq(['垃圾袋 45x50cm 100只', '毛巾 35x75cm 3条装', '保鲜膜 30cm*100m', '垃圾袋 45*50cm*100只', '垃圾袋 45cm*50cm 100只', '10只*45x50cm', '垃圾袋 45cm 100只', '收纳箱 30x20x10cm 2个', '桌布 1.5m*2m', '胶带 3*10米', '胶带1.8cm*20m*6卷', '缎带30cm'].map(f), ['100只', '3条', '100米', '100只', '100只', '10只', '100只', '2个', null, '10米', '20×6米', '30厘米']);
 });
 const priced = (id, ...h) => ({ id, history: h.map(([total, amount, unit, cur]) => ({ date: '2026-01-01', total, amount, unit, cur })) });
 test('currency: signs, names, no added decimals', () => {
@@ -182,4 +183,22 @@ test('currency: never compared with another', () => {
   eq([r.mixed, r.mixedCur], [true, true]); eq(r.groups.map(g => [g.cur, g.kind, g.rows.map(x => [x.link.id, x.cheapest])]), [['CNY', '卷', [['a', true], ['c', false]]], ['JPY', '卷', [['b', false]]], ['CNY', 'mass', [['d', false]]]]);
   eq(L.trend(priced('a', [100, 1, '卷', 'CNY'], [5, 1, '卷', 'USD'])), { dir: 'na', why: 'cur' }); eq(L.trend(priced('a', [100, null, '', 'CNY'], [5, null, '', 'USD'])).dir, 'na');
   eq(L.trend(priced('a', [100, null, '', 'USD'], [5, null, '', 'USD'])).dir, 'down');
+});
+
+test('a discount is not the price', () => {
+  const p = t => L.parseShare(t).total;
+  eq(['下单立减 10 元，原价 39.9 元', '满 200 减 30 元 洗衣液 59 元', '立减10元，原价39.9元', '优惠券 ¥5 到手 ¥24.9', '券后 19.9 元', '省 5 元 券后价39', '领券满300减40 只要 88元', '¥12.80 饭碗', '特惠 ¥39.9 饭碗'].map(p), [39.9, 59, 39.9, 24.9, 19.9, 39, 88, 12.8, 39.9]);
+});
+
+test('moving a finish keeps the pieces in line', () => {
+  const x = item({ qty: 4, startDate: '2026-12-01' }), [a, b] = [L.finish(x, '2026-12-10', 'a'), L.finish(x, '2026-12-20', 'b')], spans = () => x.log.map(e => [e.start, e.date]);
+  L.moveFinish(x, a, '2026-12-15'); eq(spans(), [['2026-12-01', '2026-12-15'], ['2026-12-15', '2026-12-20']]); eq(x.startDate, '2026-12-20');
+  L.moveFinish(x, a, '2026-11-20'); L.moveFinish(x, a, '2026-12-12'); eq(spans(), [['2026-12-01', '2026-12-12'], ['2026-12-12', '2026-12-20']]);
+  L.moveFinish(x, b, '2026-12-05'); eq(b.start, ''); L.moveFinish(x, b, '2026-12-22'); eq([b.start, x.startDate], ['2026-12-12', '2026-12-22']);
+  const y = item({ qty: 4, startDate: '2026-12-01' }); L.finish(y, '2026-12-10', 'a'); y.startDate = '2026-12-13'; L.finish(y, '2026-12-20', 'b'); L.moveFinish(y, y.log[0], '2026-12-11'); eq(y.log[1].start, '2026-12-13');
+});
+
+test('limits: nothing left clears the dates, an undo stays below 10000', () => {
+  const x = item({ qty: 0, startDate: '2026-12-01', manualDate: '2026-12-20' }); L.empty(x); eq([x.startDate, x.manualDate], ['', '']);
+  const y = item({ qty: 9999, startDate: '2026-12-01', manualDate: '2026-12-20' }); L.empty(y); eq(y.manualDate, '2026-12-20'); L.finish(y, '2026-12-30', 'a'); y.qty = 9999; L.undoFinish(y); eq(y.qty, 9999);
 });

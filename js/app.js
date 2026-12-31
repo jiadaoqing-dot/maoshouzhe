@@ -367,7 +367,7 @@
           const boxId = await needBox(d); if (!boxId) return;
           const n = copy(x), old = x.photo;
           Object.assign(n, { name, qty, price, cur: price == null ? 'CNY' : v('f-price-cur'), boxId, place: v('f-place'), spec: v('f-spec'), buyDate: v('f-buy'), startDate: v('f-start'), expDate: v('f-exp'), demo: false });
-          if (n.qty > 0 && x.qty === 0) n.rebuy = '';
+          L.empty(n); if (n.qty > 0 && x.qty === 0) n.rebuy = '';
           if (got.data) n.photo = uid(); else if (got.drop) n.photo = '';
           over = true; clearTimeout(timer);
           await DB.write(s => { s.meta.delete('draft'); if (got.data) s.photos.put(dataToPhoto(n.photo, got.data)); if (old && old !== n.photo) s.photos.delete(old); s.items.put(n); });
@@ -457,7 +457,7 @@
   async function newBox() {
     const name = await nameBox('新盒子', ''); if (!name) return null;
     const b = { id: uid(), name, order: Math.max(-1, ...state.boxes.map(y => y.order)) + 1, look: state.boxes.length % 3, demo: false };
-    await DB.write(s => s.boxes.put(b)); state.boxes.push(b); return b;
+    await DB.write(s => s.boxes.put(b)); state.boxes.push(b); render(); return b;
   }
   const removeItems = (s, xs) => xs.forEach(x => { s.items.delete(x.id); if (x.photo) s.photos.delete(x.photo); });
   function forget(xs) { state.items = state.items.filter(x => !xs.includes(x)); xs.forEach(x => x.photo && dropUrl(x.photo)); }
@@ -485,12 +485,15 @@
   async function used(x) {
     const n = copy(x), e = L.finish(n, L.today(), uid()); await commit(n);
     await carry(n); render();
+    let saved = Promise.resolve();   // a changed day is stored before the answer is
     const v = await sheet(n.qty ? `还剩${n.qty}份` : '最后一份用完了', `<p style="font-size:18px">记下了。要回购吗？</p><div class="stack" style="margin-top:14px"><button class="solid big wide" data-v="want">要，提醒我买</button><button class="big wide" data-v="no">先不买</button><label>用完的日期<input type="date" id="u-date" value="${e.date}" max="${L.today()}"></label><button class="wide" data-v="undo">${icon('undo')}点错了，撤销</button></div>`,
       (d, close) => {
-        $('#u-date', d).addEventListener('change', guard(async ev => { const t = ev.target.value, y = copy(itemOf(n.id)); if (!L.isDate(t) || t > L.today()) { ev.target.value = L.today(); toast(t ? '日期不能晚于今天。' : '要有个日期，先记成今天。'); } L.moveFinish(y, y.log[y.log.length - 1], ev.target.value); await commit(y); }));
+        const move = guard(async t => { const y = copy(itemOf(n.id)); L.moveFinish(y, y.log[y.log.length - 1], t); await commit(y); });
+        $('#u-date', d).addEventListener('change', ev => { const t = ev.target.value; if (!L.isDate(t) || t > L.today()) { ev.target.value = L.today(); toast(t ? '日期不能晚于今天。' : '要有个日期，先记成今天。'); } const to = ev.target.value; saved = saved.then(() => move(to)); });
         d.addEventListener('input', ev => ev.stopPropagation(), true);
         $$('[data-v]', d).forEach(b => b.onclick = () => close(b.dataset.v));
       });
+    await saved;
     if (v === 'undo') return undo(n.id, e.id);
     if (v) { const y = copy(itemOf(n.id)); y.rebuy = v; await commit(y); if (v === 'want') toast('放进“该买了”了。'); }
     render();
@@ -540,14 +543,15 @@
     state.set.backup = L.today(); await saveSet(); render(); toast('备份导出了，记得存到安全的地方。');
   }
   async function importFile(f) {
-    let b; try { b = L.readBackup(await f.text()); } catch (e) { return ask('导入不了', e.message, [['', '知道了']]); }
+    // Any file can be picked: a look at the start keeps a long video out of the memory
+    let b; try { b = L.readBackup(f.size < 1e6 || (await f.slice(0, 400).text()).includes('home-stash') ? await f.text() : '{}'); } catch (e) { return ask('导入不了', e.message, [['', '知道了']]); }
     const mine = state.items.filter(x => !x.demo).length;
     const how = await ask('导入这个备份？', `里面有${b.boxes.length}个盒子、${b.items.length}件东西、${b.photos.length}张照片${b.exported ? `，${showDate(b.exported)}导出` : ''}。你现在有${mine}件自己的东西。`, [['merge', '合并，两边都留着'], ['replace', '用备份替换现在的全部'], ['', '取消']]);
     if (!how) return;
     if (how === 'replace' && mine && !await ask('现在的东西会被换掉', `你现在的${mine}件东西和照片会删掉，换成备份里的。`, [['y', '替换'], ['', '取消']])) return;
     const m = how === 'merge' ? L.merge(state, b, uid) : b, photos = m.photos.map(p => dataToPhoto(p.id, p.data));
     await DB.write(s => {
-      if (how === 'replace') { s.boxes.clear(); s.items.clear(); s.photos.clear(); Object.assign(state.set, b.settings); s.meta.put(state.set); }
+      if (how === 'replace') { s.boxes.clear(); s.items.clear(); s.photos.clear(); s.meta.delete('draft'); Object.assign(state.set, b.settings); s.meta.put(state.set); }
       if (m.dropPhotos) m.dropPhotos.forEach(k => s.photos.delete(k));
       m.boxes.forEach(x => s.boxes.put(x)); m.items.forEach(x => s.items.put(x)); photos.forEach(x => s.photos.put(x));
     });
@@ -566,7 +570,7 @@
     },
     async backupLater() { state.set.later = L.addDays(L.today(), 7); await saveSet(); render(); toast('好，7天后再说。'); },
     purr() { lineNo++; const l = LINES[state.set.cat]; $('.say').textContent = l[lineNo % l.length]; },
-    async newBox() { if (await newBox()) render(); },
+    async newBox() { await newBox(); },
     async editBox({ id }) {
       const b = boxOf(id), a = await ask(b.name, '', [['name', '改名字'], ['del', '删除盒子'], ['', '取消']]);
       if (a === 'name') { const name = await nameBox('改名字', b.name); if (name) { const n = { ...b, name, demo: false }; await DB.write(s => s.boxes.put(n)); Object.assign(b, n); render(); } }
@@ -593,7 +597,7 @@
     async restock({ id }) {
       const x = itemOf(id), r = await sheet('买回来了', `<form class="stack" novalidate>${stepper('r-qty', '买了几份', 1)}${priceRow('r-price', '价格（可不填）', '', lastCur())}<div class="two">${inp('r-buy', '购买日', L.today(), 'type="date"')}${inp('r-start', '开始使用日', x.qty ? x.startDate : L.today(), 'type="date"')}</div>${inp('r-exp', '新的到期日（可不填）', x.qty ? x.expDate : '', 'type="date"')}<p class="err" id="e-r" role="alert"></p><button class="solid big wide">放回盒子</button></form>`,
         (d, close) => { bindStep(d); $('form', d).onsubmit = e => { e.preventDefault(); const v = i => $('#' + i, d).value.trim(), qty = intOf(v('r-qty')), price = v('r-price') ? L.parsePrice(v('r-price')) : null; const bad = !qty ? '至少买一份吧。' : v('r-price') && price == null ? '价格要填数字，比如 39.9。' : ''; $('#e-r', d).textContent = bad; if (!bad) close({ qty, price, cur: v('r-price-cur'), buyDate: v('r-buy'), startDate: v('r-start'), expDate: v('r-exp') }); }; });
-      if (!r) return; const n = copy(x); n.qty = Math.min(9999, n.qty + r.qty); if (r.price != null) Object.assign(n, { price: r.price, cur: r.cur }); Object.assign(n, { buyDate: r.buyDate, startDate: r.startDate, expDate: r.expDate, rebuy: '' }); await commitOwn(n); render(); toast(`放好了，现在有${n.qty}份。`);
+      if (!r) return; const n = copy(x); L.empty(n); n.qty = Math.min(9999, n.qty + r.qty); if (r.price != null) Object.assign(n, { price: r.price, cur: r.cur }); Object.assign(n, { buyDate: r.buyDate, startDate: r.startDate, expDate: r.expDate, rebuy: '' }); await commitOwn(n); render(); toast(`放好了，现在有${n.qty}份。`);
     },
     async manual({ id }) {
       const x = itemOf(id), v = await sheet('大约哪天用完？', `<form class="stack">${inp('m-date', '日期', x.manualDate || L.addDays(L.today(), 30), 'type="date"')}<button class="solid big wide">记下</button>${x.manualDate ? '<button type="button" class="wide" id="m-no">不用提醒</button>' : ''}</form>`, (d, close) => { $('form', d).onsubmit = e => { e.preventDefault(); const t = $('#m-date', d).value; if (L.isDate(t)) close(t); }; const n = $('#m-no', d); if (n) n.onclick = () => close('none'); });

@@ -267,6 +267,21 @@ let fails = 0;
       await h.btn('编辑'); await h.p.waitForFunction(() => document.querySelector('#f-prev img')?.naturalWidth); await h.p.fill('#f-name', '饭碗2'); await h.p.getByRole('button', { name: '放大看照片' }).last().tap(); await h.p.waitForSelector('.full'); assert.equal(await h.p.evaluate(() => appBack()), true); await h.p.waitForFunction(() => document.querySelectorAll('dialog').length === 1); assert.equal(await h.p.inputValue('#f-name'), '饭碗2');
       for (const look of ['pink', 'matcha']) { await h.p.evaluate(l => { document.documentElement.dataset.look = l; }, look); await h.shot('v13-form-' + look); }
     }),
+    T('small fixes: day and answer at once, box from a cancelled form, count to 0, wrong and old files', async h => {
+      const id = await h.p.evaluate(() => DB.all('items').then(a => a.find(x => x.qty > 1).id)), get = () => h.p.evaluate(i => DB.get('items', i), id);
+      await h.go('item-' + id); await h.btn('用完了'); await h.p.waitForSelector('#u-date');
+      const day = await h.p.evaluate(() => { const w = DB.write; DB.write = async (...a) => { await new Promise(r => setTimeout(r, 150)); return w(...a); }; window.fast = () => { DB.write = w; }; const d = document.querySelector('#u-date'); d.value = new Date(Date.now() - 10 * 864e5).toISOString().slice(0, 10); d.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('[data-v=want]').click(); return d.value; });
+      await h.has('放进“该买了”了'); let x = await get(); assert.deepEqual([x.log.at(-1).date, x.rebuy], [day, 'want']); await h.p.evaluate(() => fast());
+      await h.go('home'); await h.btn('收进来'); await h.btn('自己填'); await h.p.selectOption('#f-box', '+'); await h.p.fill('#b-name', '新盒'); await h.btn('好了'); await h.p.waitForFunction(() => document.querySelectorAll('dialog').length === 1);
+      await h.p.waitForFunction(() => document.querySelector('#f-box').selectedOptions[0].text === '新盒'); assert.equal(await h.p.locator('.bx').count(), 4);
+      await h.p.evaluate(async i => { const x = await DB.get('items', i); x.manualDate = '2026-01-05'; x.startDate = '2026-01-01'; await DB.write(s => { s.items.put(x); s.meta.delete('draft'); }); }, id); await h.p.reload(); await h.p.waitForSelector('.bx');
+      await h.go('item-' + id); await h.btn('编辑'); await h.p.fill('#f-qty', '0'); await h.btn('保存'); await h.p.waitForFunction(() => !document.querySelector('dialog')); x = await get(); assert.deepEqual([x.qty, x.startDate, x.manualDate], [0, '', '']);
+      await h.go('set'); await h.p.setInputFiles('#importFile', { name: 'v.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(2e6) }); await h.has('这不是猫收着的备份文件'); await h.btn('知道了');
+      await h.p.evaluate(() => DB.write(s => s.meta.put({ id: 'draft', item: 'x', isNew: true, fields: { name: '旧草稿' } }))); await h.p.waitForFunction(() => !document.querySelector('dialog'));
+      const big = JSON.stringify({ app: 'home-stash', version: 1, boxes: [{ id: 'b', name: '大盒' }], items: [], photos: [{ id: 'p', data: 'data:image/jpeg;base64,' + 'A'.repeat(12e5) }] });
+      await h.p.setInputFiles('#importFile', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(big) }); await h.has('导入这个备份？'); await h.btn('用备份替换'); await h.p.waitForTimeout(300); if (await h.p.locator('dialog[open] button', { hasText: /^替换$/ }).count()) await h.btn('替换');
+      await h.p.waitForFunction(() => DB.all('boxes').then(a => a.length === 1 && a[0].name === '大盒')); assert(!await h.p.evaluate(() => DB.get('meta', 'draft')));
+    }),
     T('back key', async h => { await h.tap('.bx'); await h.tap('.it'); await h.p.waitForSelector('.act'); await h.btn('返回'); await h.p.waitForSelector('.list'); await h.btn('返回'); await h.p.waitForSelector('.bx'); await h.go('item-demo-i1'); await h.p.reload(); await h.p.waitForSelector('.act'); await h.p.goBack(); await h.p.waitForSelector('.bx'); })
   ]);
   await T('works without a network', async h => {
