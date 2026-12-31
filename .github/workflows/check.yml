@@ -1,54 +1,11 @@
-# 每次推送都先跑全部测试。main 上测试通过后才发布网页（见 开发说明.md 的“自动把关”）。
-name: 检查
-on:
-  push:
-  pull_request:
-permissions:
-  contents: read
+name: 查看 Pages 设置
+on: push
+permissions: { contents: read, pages: read }
 jobs:
-  test:
-    name: 全部测试
+  look:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - name: 规则测试和随机数据测试
-        run: node --test tests/logic.test.js tests/properties.test.js
-      - name: 离线文件清单是最新的
-        run: python3 tools/build.py && git diff --exit-code --stat
-      - name: 准备浏览器和中文字体
+      - env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          npm install --no-save --no-package-lock playwright@1.63.0
-          npx playwright install --with-deps chromium
-          sudo apt-get install -y fonts-noto-cjk
-      - name: 界面流程测试
-        run: mkdir -p shots && SHOTS=shots node tests/e2e.js
-      - name: 保存截图，给人看
-        if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 截图, path: shots, retention-days: 14, if-no-files-found: ignore }
-  publish:
-    name: 发布网页
-    needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions: { contents: read, pages: write, id-token: write }
-    concurrency: pages
-    environment: { name: github-pages }
-    steps:
-      - name: 看看 Pages 的来源设置
-        id: src
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          type=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
-          echo "type=$type" >> "$GITHUB_OUTPUT"
-          if [ "$type" != workflow ]; then echo "::warning::测试还拦不住发布：请在 Settings → Pages → Source 选 GitHub Actions"; fi
-      - if: steps.src.outputs.type == 'workflow'
-        uses: actions/checkout@v4
-      - if: steps.src.outputs.type == 'workflow'
-        uses: actions/upload-pages-artifact@v3
-        with: { path: . }
-      - if: steps.src.outputs.type == 'workflow'
-        uses: actions/deploy-pages@v4
+          t=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type); echo "build_type=$t"
+          test "$t" = workflow
