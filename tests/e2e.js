@@ -176,6 +176,24 @@ let fails = 0;
       await h.p.evaluate(async d => { const x = await DB.get('items', 'demo-i6'); x.manualDate = d; await DB.write(s => { s.items.put(x); s.meta.put({ id: 'draft', item: x.id, isNew: false, fields: { name: '旧草稿', qty: '6', price: '', 'price-cur': 'CNY', place: '', spec: '', buy: '', start: '', exp: '', box: x.boxId }, photo: '', whole: '', drop: false }); }); }, L.addDays(L.today(), 9));
       await h.p.reload(); await h.btn('接着填'); assert.equal(await h.p.inputValue('#f-manual'), L.addDays(L.today(), 9));   // a draft from before 1.5.0 knows no day
     }),
+    T('an old web component (Chrome 88): items, forms, backup', async h => {
+      await h.p.addInitScript(() => { delete Object.hasOwn; delete Array.prototype.at; delete String.prototype.at; delete window.structuredClone; delete Crypto.prototype.randomUUID; delete Array.prototype.findLast; });
+      await h.p.reload(); await h.p.waitForSelector('.bx'); assert.equal(await h.p.evaluate(() => typeof Object.hasOwn), 'undefined');
+      await h.go('item-demo-i3'); await h.p.waitForSelector('.lk'); await h.tap('[data-act=edit]'); await h.p.fill('#f-price', '9'); await h.btn('保存'); await h.has('¥9');
+      await h.go('home'); await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '旧手机'); await h.btn('收好'); await h.p.waitForSelector('.act');
+      await h.go('set'); const [d] = await Promise.all([h.p.waitForEvent('download'), h.btn('导出备份')]); await h.p.setInputFiles('#importFile', await d.path()); await h.has('导入这个备份？'); await h.btn('合并'); await h.has('这里都有了');
+    }),
+    T('buying more before it ran out ends the old day', async h => {
+      await h.go('item-demo-i6'); await h.has('大约5天后用完'); await h.btn('又买了'); await h.has('买了新的，要重新算'); assert.equal(await h.p.inputValue('#r-manual'), ''); await h.shot('v151-restock'); await h.btn('放回盒子'); await h.has('现在有7份');
+      assert.equal((await h.item('猫罐头')).manualDate, ''); assert.equal(await h.p.getByText('大约5天后用完').count(), 0);
+      const d = L.addDays(L.today(), 40); await h.btn('又买了'); assert.equal(await h.p.getByText('买了新的，要重新算').count(), 0); await h.p.fill('#r-manual', d); await h.btn('放回盒子'); await h.has('现在有8份'); assert.equal((await h.item('猫罐头')).manualDate, d);
+      await h.go('item-demo-i1'); await h.btn('又买了'); assert.equal(await h.p.locator('#r-manual').isVisible(), false);   // worked out by itself
+    }),
+    T('nothing else starts while a backup is read', async h => {
+      await h.go('set'); await h.p.evaluate(() => { const t = File.prototype.text; File.prototype.text = async function () { await new Promise(r => { window.goOn = r; }); return t.call(this); }; });
+      await h.p.setInputFiles('#importFile', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'home-stash', version: 1, boxes: [], items: [] })) });
+      await h.has('正在读备份'); await h.btn('收进来'); await h.p.waitForTimeout(200); assert.equal(await h.p.locator('dialog').count(), 0); await h.p.evaluate(() => goOn()); await h.has('导入这个备份？'); await h.btn('取消'); await h.p.waitForFunction(() => !document.querySelector('dialog')); await h.btn('收进来'); await h.has('自己填');
+    }),
     T('copy the shopping list', async h => {
       await h.p.evaluate(() => { navigator.clipboard.writeText = async t => { if (window.NO) throw new Error('no'); window.T = t; }; });
       await h.go('remind'); await h.shot('remind'); await h.btn('复制清单'); await h.has('复制了1件'); assert.match(await h.p.evaluate(() => T), /^购物清单（\d+月\d+日）\n· 洗衣液（3千克）$/);

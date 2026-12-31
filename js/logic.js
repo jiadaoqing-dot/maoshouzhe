@@ -31,7 +31,7 @@
   // so prices in different currencies are never compared.
   const CURRENCIES = { CNY: ['¥', '人民币'], USD: ['US$', '美元'], EUR: ['€', '欧元'], GBP: ['£', '英镑'], JPY: ['JP¥', '日元'], KRW: ['₩', '韩元'], TWD: ['NT$', '新台币'], HKD: ['HK$', '港币'],
     MOP: ['MOP$', '澳门元'], SGD: ['S$', '新加坡元'], MYR: ['RM', '马来西亚令吉'], THB: ['฿', '泰铢'], CAD: ['CA$', '加元'], AUD: ['A$', '澳元'] };
-  const currency = c => typeof c === 'string' && Object.hasOwn(CURRENCIES, c) ? c : 'CNY';
+  const currency = c => typeof c === 'string' && Object.prototype.hasOwnProperty.call(CURRENCIES, c) ? c : 'CNY';
   const currencyName = c => CURRENCIES[currency(c)].join(' ');
 
   const half = s => String(s == null ? '' : s).replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0));

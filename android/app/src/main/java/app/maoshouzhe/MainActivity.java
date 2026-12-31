@@ -181,9 +181,11 @@ public class MainActivity extends Activity {
             String[] out = { "" };
             java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
             runOnUiThread(() -> {
-                ClipData c = getSystemService(ClipboardManager.class).getPrimaryClip();
-                if (c != null && c.getItemCount() > 0) out[0] = String.valueOf(c.getItemAt(0).coerceToText(MainActivity.this));
-                l.countDown();
+                // Another app's clip can be refused by the system: that is an empty clipboard, not a crash
+                try {
+                    ClipData c = getSystemService(ClipboardManager.class).getPrimaryClip();
+                    if (c != null && c.getItemCount() > 0) out[0] = String.valueOf(c.getItemAt(0).coerceToText(MainActivity.this));
+                } catch (RuntimeException e) { out[0] = ""; } finally { l.countDown(); }
             });
             try { l.await(3, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { /* empty */ }
             return out[0];
