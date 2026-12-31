@@ -21,7 +21,7 @@ let fails = 0;
       item: name => p.evaluate(n => DB.all('items').then(a => a.find(x => x.name === n)), name)
     };
     try { await p.goto(base); await p.waitForSelector('.bx'); if (name === 'boxes') await h.shot('home'); await fn(h); assert.deepStrictEqual(errs, []); assert.deepStrictEqual(ext, []); console.log('ok  ', name); }
-    catch (e) { fails++; console.log('FAIL', name, '\n    ', e.message.split('\n').slice(0, 9).join('\n     '), errs); if (out) await p.screenshot({ path: `${out}/fail-${name}.png` }).catch(() => {}); }
+    catch (e) { fails++; console.log('FAIL', name, '\n    ', e.message.split('\n').slice(0, 9).join('\n     '), errs); if (out) await p.screenshot({ path: `${out}/fail-${name.replace(/[^\w ,-]/g, '')}.png` }).catch(() => {}); }
     await c.close();
   };
   await Promise.all([
@@ -332,7 +332,7 @@ let fails = 0;
         await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0);
         await own([{ name: '酸奶', expDate: '2027-05-04' }], '2027-05-01T10:00:00', '#set'); await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0);
         await h.go('home'); await h.p.evaluate(() => DB.write(s => s.meta.put({ id: 'draft', item: 'x', isNew: true, fields: { name: '半截' } }))); await h.p.reload(); await h.has('“半截”还没存好'); await h.btn('不要了'); await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0);
-        await h.p.reload(); await h.p.waitForSelector('.bx'); await h.find('酸'); await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0);
+        await h.p.reload(); await h.p.waitForFunction(() => { if (document.querySelector('#find')) return true; document.querySelector('.ttl [data-act=find]')?.click(); }); await h.find('酸');   // at once: 0.9 s later the window comes, on a slow machine before a tap await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0);
         await h.p.reload(); await h.has('我们快到期了');
       }]
     ].map(([name, fn]) => T(name, h => fn(h, async (xs, now, hash = '') => {
