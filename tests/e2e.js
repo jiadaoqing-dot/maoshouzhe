@@ -17,6 +17,7 @@ let fails = 0;
       p, c, tap: s => p.locator(s).first().tap(), btn: t => p.getByRole('button', { name: t }).last().tap(), txt: s => p.locator(s).first().innerText(),
       has: t => p.getByText(t).first().waitFor(), go: x => p.goto(base + '#' + x), shot: n => out && p.waitForTimeout(350).then(() => p.screenshot({ path: `${out}/${n}.png` })),
       draft: async f => { for (let i = 0; i < 60; i++) { const t = await p.evaluate(() => DB.get('meta', 'draft')); if (t && f(t)) return; await p.waitForTimeout(50); } throw new Error('draft: ' + f); },
+      find: async q => { if (!await p.locator('#find').count()) await p.locator('.ttl [data-act=find]').tap(); await p.fill('#find', q); },
       item: name => p.evaluate(n => DB.all('items').then(a => a.find(x => x.name === n)), name)
     };
     try { await p.goto(base); await p.waitForSelector('.bx'); if (name === 'boxes') await h.shot('home'); await fn(h); assert.deepStrictEqual(errs, []); assert.deepStrictEqual(ext, []); console.log('ok  ', name); }
@@ -34,7 +35,7 @@ let fails = 0;
     }),
     T('add item with only a name, then photo and all fields', async h => {
       await h.btn('收进来'); await h.btn('自己填'); await h.btn('收好'); await h.has('先给它起个名字'); await h.shot('form');
-      await h.p.fill('#f-name', '<b>创可贴</b>'); await h.btn('收好'); await h.has('还不知道什么时候会用完'); assert.equal(await h.txt('h1'), '<b>创可贴</b>');
+      await h.p.fill('#f-name', '<b>创可贴</b>'); await h.btn('收好'); await h.p.waitForSelector('.act'); assert.equal(await h.p.locator('main h2').count(), 0); await h.shot('v15-item-plain'); assert.equal(await h.txt('h1'), '<b>创可贴</b>');
       await h.btn('编辑'); await h.p.fill('#f-price', 'abc'); await h.btn('保存'); await h.has('价格要填数字');
       await h.p.fill('#f-price', '12.5'); await h.p.fill('#f-place', '抽屉'); await h.p.fill('#f-spec', '100片'); await h.p.fill('#f-buy', '2026-01-02'); await h.p.fill('#f-start', '2026-01-03'); await h.p.fill('#f-exp', '2030-02-03'); await h.tap('[data-step="1"]');
       await h.p.locator('input[aria-label=从相册选]').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: await h.p.evaluate(async () => { const c = document.createElement('canvas'); c.width = 3000; c.height = 2000; const g = c.getContext('2d'); for (let i = 0; i < 4000; i++) { g.fillStyle = `hsl(${i % 360} 70% 50%)`; g.fillRect(Math.random() * 3000, Math.random() * 2000, 90, 90); } return c.toDataURL().split(',')[1]; }).then(s => Buffer.from(s, 'base64')) });
@@ -61,7 +62,7 @@ let fails = 0;
       const at = await less.boundingBox(); assert(at.width >= 44 && at.height >= 44);
       await less.tap(); await is('1'); assert.deepEqual(await h.item('牛奶'), { ...before, qty: 1 }); assert.equal(await h.p.locator('dialog').count(), 0); await h.has('不算用完'); await h.shot('reduce');
       assert.deepEqual(await less.boundingBox(), at); const u = await back.boundingBox(); assert(u.width >= 44 && u.height >= 44);
-      await less.tap(); await is('0'); assert.deepEqual(await h.item('牛奶'), { ...before, qty: 0, startDate: '' }); assert(await less.isDisabled()); await h.has('已经没有库存了'); await h.has('用光了'); await h.has('还没有用完过'); await h.p.getByRole('button', { name: '买回来了' }).waitFor(); await h.shot('reduce-zero');
+      await less.tap(); await is('0'); assert.deepEqual(await h.item('牛奶'), { ...before, qty: 0, startDate: '' }); assert(await less.isDisabled()); await h.has('用光了'); assert.equal(await h.p.locator('main h2').count(), 0); await h.p.getByRole('button', { name: '买回来了' }).waitFor(); await h.shot('reduce-zero');
       await back.tap(); await is('1'); await back.tap(); await is('2'); assert.deepEqual(await h.item('牛奶'), before); assert.equal(await back.count(), 0);
       await less.tap(); await is('1'); await h.btn('用完了'); await h.btn('先不买'); await h.p.waitForFunction(() => !document.querySelector('dialog')); assert.equal(await q(), '0'); assert.equal(await back.count(), 0); assert.equal((await h.item('牛奶')).log.length, 1);
       await h.go('home'); await h.btn('清空示例'); await h.p.locator('dialog button[data-v=y]').tap(); await h.has('现在都是你的地盘'); assert.equal(await h.item('牛奶'), undefined);
@@ -78,12 +79,12 @@ let fails = 0;
       await h.p.fill('#p-text', '【淘宝】假一赔四 https://m.tb.cn/h.7XyZabc?tk=Ab12Cd34 HU926 「云朵软抽纸 110抽*24包」到手价49.9元\n点击链接直接打开'); await h.btn('拆开看看'); await h.has('猫拆出了这些');
       const v = i => h.p.inputValue(i); assert.deepEqual([await v('#l-name'), await v('#l-plat'), await v('#l-total'), await v('#l-amount'), await v('#l-unit'), await v('#l-url')], ['云朵软抽纸 110抽*24包', '淘宝', '49.9', '110×24', '抽', 'https://m.tb.cn/h.7XyZabc?tk=Ab12Cd34']); await h.has('¥0.0189/抽'); await h.shot('check');
       await h.btn('保存'); await h.has('买回来了'); assert.equal((await h.item('云朵软抽纸 110抽*24包')).links.length, 1);
-      await h.go('item-demo-i2'); await h.btn('加链接'); await h.p.fill('#p-text', '【京东】https://3.cn/2abc 「牙膏 120g*3支」'); await h.btn('拆开看看'); await h.has('价格没找到'); await h.btn('保存'); await h.has('总价要填数字'); await h.p.fill('#l-total', '36'); await h.btn('保存'); await h.has('¥10/100克'.slice(0, 3)); assert.equal((await h.item('牙膏')).links[0].history[0].amount, 360);
+      await h.go('item-demo-i2'); assert.equal(await h.p.getByText('比价').count(), 0); await h.btn('编辑'); await h.btn('加比价链接'); await h.p.fill('#p-text', '【京东】https://3.cn/2abc 「牙膏 120g*3支」'); await h.btn('拆开看看'); await h.has('价格没找到'); await h.btn('保存'); await h.has('总价要填数字'); await h.p.fill('#l-total', '36'); await h.btn('保存'); await h.has('¥10/100克'.slice(0, 3)); assert.equal((await h.item('牙膏')).links[0].history[0].amount, 360);
       await h.btn('加链接'); await h.btn('不粘贴，自己填'); await h.p.fill('#l-url', 'javascript:alert(1)'); await h.p.fill('#l-total', '5'); await h.btn('保存'); await h.has('链接看起来不对'); await h.p.fill('#l-url', ''); await h.btn('保存'); await h.has('没填规格数量'); assert.equal(await h.p.locator('.best').count(), 0);
     }),
     T('reminders and prediction', async h => {
       await h.go('item-demo-i1'); await h.has('按你的速度，一份大约用'); assert.match(await h.txt('main'), /47天/);
-      await h.go('item-demo-i8'); await h.btn('我来填一个日期'); await h.p.fill('#m-date', L.addDays(L.today(), 2)); await h.btn('记下'); await h.has('大约2天后用完'); await h.go('remind'); await h.has('五号电池');
+      await h.go('item-demo-i8'); assert.equal(await h.p.getByText('什么时候用完').count(), 0); await h.btn('编辑'); await h.p.fill('#f-manual', L.addDays(L.today(), 2)); await h.btn('保存'); await h.has('改日期'); await h.has('大约2天后用完'); await h.go('remind'); await h.has('五号电池');
       await h.go('set'); await h.p.selectOption('#low', '3'); await h.go('remind'); await h.p.waitForFunction(() => !document.body.innerText.includes('猫罐头')); await h.has('五号电池');
     }),
     T('backup with photos into an empty device, clear examples', async h => {
@@ -155,11 +156,25 @@ let fails = 0;
     T('clearing the date says what happened', async h => { await h.go('item-demo-i5'); await h.btn('用完了'); await h.p.fill('#u-date', ''); await h.has('要有个日期，先记成今天'); assert.equal(await h.p.inputValue('#u-date'), L.today()); await h.btn('先不买'); }),
     T('search', async h => {
       const names = () => h.p.locator('#found .it b:first-child').allInnerTexts();
-      await h.p.fill('#find', '电池'); await h.has('找到1件'); assert.equal(await h.p.locator('.bx').first().isVisible(), false); await h.shot('search'); await h.tap('#found .it'); await h.p.waitForSelector('.act'); assert.equal(await h.txt('h1'), '五号电池');
-      await h.btn('返回'); await h.has('找到1件'); assert.equal(await h.p.inputValue('#find'), '电池'); await h.p.fill('#find', '厨房'); await h.has('找到3件'); assert((await names()).includes('牛奶'));
-      await h.p.fill('#find', '<b>没有'); await h.has('没找到'); await h.shot('search-none'); await h.btn('清空搜索'); assert.equal(await h.p.locator('.bx').first().isVisible(), true); assert.equal(await h.p.locator('#found').isVisible(), false);
-      await h.p.fill('#find', '牛奶'); await h.tap('nav [data-go=home]'); await h.p.waitForFunction(() => document.querySelector('#find').value === '' && document.querySelector('.bx').offsetHeight);
-      await h.p.fill('#find', '牛奶'); await h.tap('nav [data-go=remind]'); await h.has('提前7天'); await h.tap('nav [data-go=home]'); await h.p.waitForSelector('.bx'); assert.equal(await h.p.inputValue('#find'), '');
+      await h.find('电池'); await h.has('找到1件'); assert.equal(await h.p.locator('.bx').first().isVisible(), false); await h.shot('search'); await h.tap('#found .it'); await h.p.waitForSelector('.act'); assert.equal(await h.txt('h1'), '五号电池');
+      await h.btn('返回'); await h.has('找到1件'); assert.equal(await h.p.inputValue('#find'), '电池'); await h.find('厨房'); await h.has('找到3件'); assert((await names()).includes('牛奶'));
+      await h.find('<b>没有'); await h.has('没找到'); await h.shot('search-none'); await h.btn('关闭搜索'); assert.equal(await h.p.locator('.bx').first().isVisible(), true); assert.equal(await h.p.locator('#find').count(), 0); assert(await h.p.evaluate(() => document.activeElement.matches('.ttl [data-act=find]')));
+      await h.find('牛奶'); await h.tap('nav [data-go=home]'); await h.p.waitForFunction(() => !document.querySelector('#find') && document.querySelector('.bx').offsetHeight);
+      await h.find('牛奶'); await h.tap('nav [data-go=remind]'); await h.has('提前7天'); await h.tap('nav [data-go=home]'); await h.p.waitForSelector('.bx'); assert.equal(await h.p.locator('#find').count(), 0);
+    }),
+    T('a cleaner look: note, plain rows, link and day from the form', async h => {
+      const icon = await h.p.locator('.ttl [data-act=find]').boundingBox(); assert(icon.width >= 44 && icon.height >= 44); assert.equal(await h.p.locator('#find').count(), 0); await h.shot('v15-home');
+      await h.tap('.ttl [data-act=find]'); assert.equal(await h.p.evaluate(() => document.activeElement.id), 'find'); assert.equal(await h.p.getAttribute('#find', 'placeholder'), '喵喵喵，找什么？'); await h.shot('v15-find'); await h.tap('.ttl [data-act=find]'); assert.equal(await h.p.locator('#find').count(), 0);
+      await h.go('box-demo-box0'); const row = h.p.locator('.it').filter({ hasText: '牙膏' }); assert.equal(await row.locator('.soft').count(), 0); assert.equal((await row.locator('.qty b').innerText()), '2'); await h.shot('v15-box');
+      await h.go('item-demo-i2'); await h.has('洗手台抽屉'); const memo = '朋友送的\n<b>放高处</b> ' + '长'.repeat(170);   // an old place is the note now
+      await h.btn('编辑'); await h.shot('v15-form-top'); await h.p.locator('#f-link').scrollIntoViewIfNeeded(); await h.shot('v15-form'); await h.p.fill('#f-place', memo); await h.p.fill('#f-name', ''); await h.btn('加比价链接'); await h.has('先给它起个名字');
+      await h.p.fill('#f-name', '新牙膏'); await h.btn('保存'); await h.has('改好了'); await h.p.waitForTimeout(150); assert.equal(await h.p.locator('dialog').count(), 0);   // a refused link does not come back later
+      assert.equal(await h.p.locator('.memo dd').innerText(), memo); await h.btn('编辑'); await h.p.fill('#f-spec', '90克'); await h.btn('加比价链接'); await h.p.waitForSelector('#p-text'); assert.equal((await h.item('新牙膏')).spec, '90克'); await h.btn('关闭'); await h.p.waitForFunction(() => !document.querySelector('dialog'));
+      await h.go('home'); await h.find('放高处'); await h.has('找到1件'); const l = await h.p.locator('#found .line').evaluate(e => [e.clientHeight, e.scrollWidth > e.clientWidth]); assert(l[0] < 30 && l[1]); await h.shot('v15-found');
+      await h.go('item-demo-i1'); await h.btn('编辑'); assert.equal(await h.p.locator('#f-manual').isVisible(), false); await h.btn('关闭');   // worked out by itself
+      await h.go('item-demo-i6'); await h.btn('编辑'); assert.equal(await h.p.inputValue('#f-manual'), L.addDays(L.today(), 5)); await h.p.fill('#f-manual', ''); await h.btn('保存'); await h.p.waitForFunction(() => !document.querySelector('dialog') && !document.querySelector('main').innerText.includes('改日期')); assert.equal(await h.p.getByText('什么时候用完').count(), 0);
+      await h.p.evaluate(async d => { const x = await DB.get('items', 'demo-i6'); x.manualDate = d; await DB.write(s => { s.items.put(x); s.meta.put({ id: 'draft', item: x.id, isNew: false, fields: { name: '旧草稿', qty: '6', price: '', 'price-cur': 'CNY', place: '', spec: '', buy: '', start: '', exp: '', box: x.boxId }, photo: '', whole: '', drop: false }); }); }, L.addDays(L.today(), 9));
+      await h.p.reload(); await h.btn('接着填'); assert.equal(await h.p.inputValue('#f-manual'), L.addDays(L.today(), 9));   // a draft from before 1.5.0 knows no day
     }),
     T('copy the shopping list', async h => {
       await h.p.evaluate(() => { navigator.clipboard.writeText = async t => { if (window.NO) throw new Error('no'); window.T = t; }; });
@@ -180,7 +195,7 @@ let fails = 0;
       for (const [k, n] of [['e', '饭团'], ['f', '荷包蛋'], ['g', '吐司'], ['h', '草莓']]) {
         await h.go('set'); await h.tap(`[data-act=cat][data-v=${k}]`); await h.p.waitForSelector(`[data-v=${k}][aria-pressed=true]`); assert.equal(await h.p.locator('link[rel=manifest]').getAttribute('href'), `app-${k}.webmanifest`);
         for (const u of [`icons/${k}-192.png`, `icons/${k}-512.png`, `app-${k}.webmanifest`]) assert.equal(await h.p.evaluate(u => fetch(u).then(r => r.status), u), 200, u);
-        if (k === 'h') await h.shot('food-set'); await h.go('home'); await h.p.getByRole('button', { name: '摸摸' + n }).tap(); await h.p.waitForTimeout(80); await h.shot('food-' + k); await h.p.fill('#find', 'zzz'); await h.has(n + '翻遍了'); await h.btn('清空搜索');
+        if (k === 'h') await h.shot('food-set'); await h.go('home'); await h.p.getByRole('button', { name: '摸摸' + n }).tap(); await h.p.waitForTimeout(80); await h.shot('food-' + k); await h.find('zzz'); await h.has(n + '翻遍了'); await h.btn('关闭搜索');
       }
       await h.go('item-demo-i5'); await h.btn('用完了'); await h.btn('点错了，撤销'); await h.has('草莓又抱回来了'); await h.p.reload(); await h.go('home'); await h.p.getByRole('button', { name: '摸摸草莓' }).waitFor();
       await h.go('set'); const [d] = await Promise.all([h.p.waitForEvent('download'), h.btn('导出备份')]); assert.equal(L.readBackup(fs.readFileSync(await d.path(), 'utf8')).settings.cat, 'h');
@@ -205,7 +220,7 @@ let fails = 0;
       await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '药'); await h.p.fill('#f-exp', L.addDays(L.today(), 40)); assert.equal(await back(), true); await h.has('刚填的内容不要了吗'); await h.p.evaluate(() => appShare('【京东】https://3.cn/x 「垃圾袋 30只*5卷」¥15')); assert.equal(await back(), true); await h.p.waitForFunction(() => document.querySelectorAll('dialog').length === 1); await h.btn('收好');
       await h.p.waitForSelector('#l-name'); assert.equal(await h.p.inputValue('#l-name'), '垃圾袋 30只*5卷'); assert.equal(await h.p.inputValue('#l-total'), '15'); await h.btn('保存'); await h.has('垃圾袋 30只*5卷');
       assert.deepEqual((await N('list')).map(x => [x.date, x.text.slice(0, 5)]), [[L.addDays(L.today(), 26), '药快过期了'], [L.addDays(L.today(), 40), '药今天到期'], [L.addDays(L.today(), 7), '还没有备份']]);
-      await h.go('remind'); await h.btn('复制清单'); await h.has('复制了'); assert.match(await N('copied'), /^购物清单/); await h.go('home'); await h.p.fill('#find', '牛奶'); assert.equal(await back(), true); assert.equal(await h.p.inputValue('#find'), ''); assert.equal(await back(), false);
+      await h.go('remind'); await h.btn('复制清单'); await h.has('复制了'); assert.match(await N('copied'), /^购物清单/); await h.go('home'); await h.find('牛奶'); assert.equal(await back(), true); assert.equal(await h.p.locator('#find').count(), 0); assert.equal(await back(), false);
       await h.go('set'); await h.btn('打开手机通知'); await h.has('手机没有允许通知'); await h.btn('去系统设置'); await gone(); assert.equal(await N('settings'), true); await h.p.evaluate(() => { N.ok = true; }); await h.btn('打开手机通知'); await h.btn('发一条试试'); await h.p.waitForFunction(() => N.test); await h.p.selectOption('#hour', '20'); assert.deepEqual([await N('on'), await N('h')], [true, 20]); await h.shot('native-set');
       await h.btn('导出备份'); await h.has('备份导出了'); assert.equal(L.readBackup(await N('parts')).items.length, 10);
       const [pick] = await Promise.all([h.p.waitForEvent('filechooser'), h.p.evaluate(() => document.getElementById('importFile').click())]); await h.p.evaluate(() => appResume()); await pick.setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(await N('parts')) }); await h.has('里面有'); assert.equal(await back(), true); await gone();
@@ -317,7 +332,7 @@ let fails = 0;
         await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0);
         await own([{ name: '酸奶', expDate: '2027-05-04' }], '2027-05-01T10:00:00', '#set'); await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0);
         await h.go('home'); await h.p.evaluate(() => DB.write(s => s.meta.put({ id: 'draft', item: 'x', isNew: true, fields: { name: '半截' } }))); await h.p.reload(); await h.has('“半截”还没存好'); await h.btn('不要了'); await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0);
-        await h.p.reload(); await h.p.waitForSelector('#find'); await h.p.fill('#find', '酸'); await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0);
+        await h.p.reload(); await h.p.waitForSelector('.bx'); await h.find('酸'); await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0);
         await h.p.reload(); await h.has('我们快到期了');
       }]
     ].map(([name, fn]) => T(name, h => fn(h, async (xs, now, hash = '') => {

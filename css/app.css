@@ -31,6 +31,8 @@ button:active,.btn:active{transform:translate(1px,2px)}
 .say{position:relative;background:var(--paper);border:solid var(--ink);border-width:2.5px 3px 3px 2.5px;border-radius:18px 14px 20px 13px/14px 20px 13px 18px;padding:9px 13px;margin-bottom:16px;font-size:15.5px;line-height:1.45}
 .say::after{content:"";position:absolute;right:-9px;bottom:16px;width:13px;height:13px;background:var(--paper);border:solid var(--ink);border-width:2.5px 2.5px 0 0;transform:rotate(45deg) skew(8deg,8deg)}
 .hero+.rule{margin:-3px 0 14px}
+.ttl{display:flex;align-items:center;gap:2px;margin-bottom:10px}.ttl h1{margin:0!important}.ttl .bare{padding:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.line{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.info .memo{grid-column:1/-1}.memo dd{white-space:pre-wrap}
 .find{position:relative;margin-bottom:16px}.find .i{position:absolute;left:12px;top:11px;pointer-events:none}.find .bare{position:absolute;right:1px;top:1px}.find .bare .i{position:static;width:22px;height:22px}
 .find #find{padding-left:48px;padding-right:50px;background:var(--paper)}#find::-webkit-search-cancel-button{display:none}
 #found .list{margin-top:8px}#found .empty{padding-top:6px}
@@ -98,7 +100,7 @@ dialog .foot{position:sticky;bottom:0;margin:14px -18px calc(-20px - var(--sb));
 .stack{display:grid;gap:12px}
 label,.lab{display:grid;gap:5px;font-size:14.5px;color:var(--soft);align-content:start}
 input:not([type=file]),select,textarea{width:100%;min-height:50px;font-size:17px;color:var(--ink);background:#fff;border:solid var(--ink);border-width:2px 2.5px 2.5px 2px;border-radius:14px 10px 15px 9px/10px 15px 9px 14px;padding:9px 12px;-webkit-appearance:none;appearance:none}
-textarea{min-height:120px;resize:vertical;line-height:1.5}
+textarea#f-place{min-height:78px}textarea{min-height:120px;resize:vertical;line-height:1.5}
 select{background-image:linear-gradient(45deg,transparent 45%,var(--ink) 45% 60%,transparent 60%),linear-gradient(-45deg,transparent 45%,var(--ink) 45% 60%,transparent 60%);background-size:9px 9px;background-position:right 19px center,right 12px center;background-repeat:no-repeat;padding-right:36px}
 input::placeholder,textarea::placeholder{color:#8b857a}
 .two{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
