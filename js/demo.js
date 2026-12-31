@@ -1,11 +1,11 @@
 // Example data, dated relative to today. The photos are renderings made for this app.
 window.makeDemo = function (L) {
   'use strict';
-  const t = L.today(), ago = n => L.addDays(t, -n), h = (d, total, amount, unit) => ({ date: ago(d), total, amount, unit });
+  const t = L.today(), ago = n => L.addDays(t, -n), h = (d, total, amount, unit) => ({ date: ago(d), total, amount, unit, cur: 'CNY' });
   const boxes = ['浴室', '厨房', '杂物'].map((name, i) => ({ id: 'demo-box' + i, name, order: i, look: i, demo: true }));
   const logs = (...a) => a.map((d, i) => ({ id: 'demo-u' + i, date: ago(d), start: i ? ago(a[i - 1]) : '', was: { startDate: '', rebuy: '', manualDate: '' }, now: { startDate: '', manualDate: '' } }));
   const link = (n, platform, title, ...history) => ({ id: 'demo-l' + n, platform, title, url: 'https://example.com/' + n, history });
-  const mk = (n, box, name, photo, o) => ({ id: 'demo-i' + n, boxId: 'demo-box' + box, name, photo: 'demo-p-' + photo, place: '', spec: '', qty: 1, price: null, buyDate: '', startDate: '', expDate: '', manualDate: '', rebuy: '', log: [], links: [], created: n, demo: true, ...o });
+  const mk = (n, box, name, photo, o) => ({ id: 'demo-i' + n, boxId: 'demo-box' + box, name, photo: 'demo-p-' + photo, place: '', spec: '', qty: 1, price: null, cur: 'CNY', buyDate: '', startDate: '', expDate: '', manualDate: '', rebuy: '', log: [], links: [], created: n, demo: true, ...o });
   const items = [
     mk(1, 0, '洗发水', 'shampoo', { place: '淋浴间架子', spec: '500毫升', qty: 1, price: 59, buyDate: ago(100), startDate: ago(41), log: logs(134, 88, 41) }),
     mk(2, 0, '牙膏', 'toothpaste', { place: '洗手台抽屉', spec: '120克', qty: 2, price: 25.8, buyDate: ago(20), startDate: ago(12), log: logs(12) }),

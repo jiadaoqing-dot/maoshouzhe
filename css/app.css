@@ -64,7 +64,8 @@ button:active,.btn:active{transform:translate(1px,2px)}
 .empty{text-align:center;display:grid;justify-items:center;gap:8px;padding:18px 0 26px}.empty>svg{width:min(62vw,250px)}.empty p{max-width:19em}
 
 /* item */
-.pic{width:100%;aspect-ratio:1/.86;padding:7px;transform:rotate(-.6deg)}.pic.no{font-size:30px}
+.pic{width:100%;padding:7px;transform:rotate(-.6deg)}.pic.no{font-size:30px;aspect-ratio:1/.86}
+.fit{display:block;width:100%;aspect-ratio:var(--r);max-height:62vh;min-height:48px}.pic .fit img{object-fit:contain}
 .info{display:grid;grid-template-columns:repeat(2,1fr);gap:14px 16px;margin:16px 0 0}.info dt{color:var(--soft);font-size:14px}.info dd{margin:0;font-size:17px;font-weight:600;overflow-wrap:anywhere}
 .info .left{grid-column:1/-1;display:flex;align-items:center;gap:10px}.info .left>div{flex:1}.info .left dd{font-size:27px;line-height:1.15}.info .left button{white-space:nowrap}.info .left button:disabled{color:var(--soft);border-style:dashed;cursor:default;transform:none}
 .act{position:fixed;z-index:4;left:0;right:0;bottom:0;padding:12px 18px calc(14px + var(--sb));background:linear-gradient(transparent,var(--bg) 24%)}.act>div{max-width:584px;margin:0 auto;display:flex;gap:10px}
@@ -95,7 +96,8 @@ select{background-image:linear-gradient(45deg,transparent 45%,var(--ink) 45% 60%
 input::placeholder,textarea::placeholder{color:#8b857a}
 .two{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
 .err{color:var(--warn);font-weight:600;font-size:15px}.err:empty{display:none}
-.pick{display:grid;grid-template-columns:96px 1fr;gap:12px;align-items:center}.pick .ph{width:96px;height:96px}.pick .file{width:100%}
+.pay{grid-template-columns:1fr 1.2fr}.pay select{padding-right:30px;background-position:right 15px center,right 8px center;font-size:16px;text-overflow:ellipsis}
+.pick{display:grid;grid-template-columns:96px 1fr;gap:12px;align-items:start}#f-prev{border:0;padding:0;background:none;border-radius:0;font-weight:400}#f-prev:disabled{cursor:default;transform:none}#f-prev img{object-fit:contain}#f-crop,#f-whole{padding:8px 4px;white-space:nowrap}.pick .ph{width:96px;height:96px}.pick .file{width:100%}
 .file{position:relative;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;font-size:0}.file:focus-within{outline:3px solid #2f6df6}
 .step{display:grid;grid-template-columns:50px 1fr 50px;gap:6px}.step input{text-align:center;padding:4px}.step button{padding:0;font-size:24px}
 #toast{position:fixed;inset:auto 18px calc(104px + var(--sb));margin:0 auto;border:0;width:fit-content;max-width:calc(100% - 36px);background:var(--ink);color:var(--paper);padding:11px 17px;border-radius:17px 13px 18px 12px;font-size:15.5px;visibility:hidden;opacity:0;transition:opacity .2s;z-index:9}#toast.on{visibility:visible;opacity:1}
@@ -104,6 +106,14 @@ input::placeholder,textarea::placeholder{color:#8b857a}
 .looks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.looks button,.cats button{flex-direction:column;padding:10px 6px;gap:6px;font-weight:400}.looks i{width:100%;height:42px;border:2px solid var(--ink);border-radius:12px 9px 13px 8px}
 .cats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 8px}.cats button{padding:8px 2px;font-size:15px;white-space:nowrap}.cats svg{width:100%;max-width:130px}
 [aria-pressed=true]{background:var(--ink);color:var(--paper)}.cats [aria-pressed=true] svg{background:var(--bg);border-radius:14px}.cats button svg{color:var(--ink)}
+
+/* one photo on the whole screen: look at it, cut it */
+.full{background:var(--ink);color:var(--paper);border:0;border-radius:0;margin:0;max-width:none;width:100%;height:100%;max-height:none;overflow:hidden}
+.full[open]{display:flex;flex-direction:column}.see{position:relative;flex:1;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;outline:0;cursor:grab}
+.see img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;pointer-events:none}
+.shut{position:absolute;z-index:1;top:calc(12px + var(--st));right:12px;width:56px;height:56px;padding:8px}
+.frame{position:absolute;pointer-events:none;border:3px solid var(--paper);box-shadow:0 0 0 100vmax #1b1917a8}
+.how{position:relative;text-align:center;padding:10px 18px 0;background:var(--ink)}.yes{position:relative;padding:12px 18px calc(16px + var(--sb));background:var(--ink)}.yes button{flex:1}.yes .solid{background:var(--bg);color:var(--ink)}
 
 /* the cat takes it away */
 .stage{background:var(--bg);border:0;border-radius:0;margin:0;max-width:none;width:100%;height:100%;max-height:none;overflow:hidden}
@@ -114,5 +124,6 @@ input::placeholder,textarea::placeholder{color:#8b857a}
 .walk .fang{z-index:2}
 
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media(min-width:700px){dialog:not(.stage){margin:auto;border-width:3px;border-radius:26px 20px 24px 18px/20px 28px 19px 25px}}
+@media(min-width:700px){dialog:not(.stage):not(.full){margin:auto;border-width:3px;border-radius:26px 20px 24px 18px/20px 28px 19px 25px}}
 @media(max-width:359px){.hero{grid-template-columns:1fr 104px}.hero .cat svg{width:104px;height:104px}.hero h1{font-size:36px}}
+@media(max-width:379px){.pay{grid-template-columns:1fr 1.5fr}}@media(max-width:339px){.pay select{font-size:14px}}

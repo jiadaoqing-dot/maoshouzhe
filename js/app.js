@@ -10,7 +10,7 @@
   const LOOKS = { cream: ['米白', '#f6eedc'], pink: ['浅粉', '#f9dcdc'], matcha: ['抹茶绿', '#d3dfb4'] };
   const CATS = { b: '叼瓶猫', a: '纸箱猫', c: '罐装猫', d: '打勾猫', e: '饭团', f: '荷包蛋', g: '吐司', h: '草莓' };
   const isCat = () => 'abcd'.includes(state.set.cat), who = () => isCat() ? '猫' : CATS[state.set.cat];
-  const state = { boxes: [], items: [], set: { id: 'settings', theme: 'cream', cat: 'b', low: 7, exp: 14 } };
+  const state = { boxes: [], items: [], set: { id: 'settings', theme: 'cream', cat: 'b', low: 7, exp: 14, cur: 'CNY' } };
   const copy = o => JSON.parse(JSON.stringify(o));
   const native = window.MaoNative;   // only inside the Android app
   const inFrame = window.top !== window;
@@ -39,6 +39,8 @@
   const dropUrl = id => urls.delete(id);
   function fillPhotos(root) { for (const im of $$('img[data-photo]', root)) photoUrl(im.dataset.photo).then(u => { if (u) im.src = u; else noPhoto(im); }); }
   function noPhoto(im) { const p = im.closest('.ph'); if (p) { p.classList.add('no'); p.textContent = im.dataset.name; } }
+  const ratios = new Map();   // width / height of the photos shown so far, so that drawing an item again moves nothing
+  document.addEventListener('load', e => { const im = e.target, f = im.dataset && im.dataset.photo && im.closest('.fit'); if (f && im.naturalWidth) { const r = im.naturalWidth / im.naturalHeight; ratios.set(im.dataset.photo, r); f.style.setProperty('--r', r); } }, true);
   document.addEventListener('error', e => { if (e.target.dataset && e.target.dataset.photo) noPhoto(e.target); }, true);
   const photo = (x, c = '') => x.photo ? `<span class="ph ${c}"><img data-photo="${esc(x.photo)}" data-name="${esc(x.name.slice(0, 6))}" alt=""></span>` : `<span class="ph no ${c}">${esc(x.name.slice(0, 6))}</span>`;
 
@@ -120,20 +122,21 @@
     view.innerHTML = `<header class="top"><button class="bare" data-act="back" aria-label="返回">${icon('back')}</button><h1>${esc(b.name)}</h1><button class="bare" data-act="editBox" data-id="${b.id}" aria-label="改名或删除盒子">${icon('pencil')}</button></header>
       ${xs.length ? `<div class="list">${xs.map(x => row(x)).join('')}</div>` : `<div class="empty">${svg('peek_' + state.set.cat)}<h2>盒子空着，${who()}先住下了</h2><p class="soft">放点东西进来，它就会让位。</p><button class="solid" data-act="add" data-box="${b.id}">${icon('plus')}放第一件东西</button></div>`}`;
   }
-  const trendText = t => !t ? '' : t.dir === 'na' ? '<span class="soft">这次的规格单位和上次不同，没法比涨跌</span>' : t.dir === 'same' ? '<span class="soft">和上次一样</span>'
-    : `<span class="${t.dir === 'up' ? 'warn' : 'good'}"><b>${t.dir === 'up' ? '↑ 涨了' : '↓ 降了'}</b> ${L.money(t.diff)}${t.per ? '/' + t.per : ''}${t.pct == null ? '' : `（${t.pct < 1 ? '不到1' : Math.round(t.pct)}%）`}</span>`;
+  const trendText = (t, cur) => !t ? '' : t.dir === 'na' ? `<span class="soft">这次的${t.why === 'cur' ? '货币' : '规格单位'}和上次不同，没法比涨跌</span>` : t.dir === 'same' ? '<span class="soft">和上次一样</span>'
+    : `<span class="${t.dir === 'up' ? 'warn' : 'good'}"><b>${t.dir === 'up' ? '↑ 涨了' : '↓ 降了'}</b> ${L.money(t.diff, cur)}${t.per ? '/' + t.per : ''}${t.pct == null ? '' : `（${t.pct < 1 ? '不到1' : Math.round(t.pct)}%）`}</span>`;
   function linkCard(x, l, r) {
     const h = L.latest(l), up = L.unitPrice(h);
-    return `<article class="card lk ${r && r.cheapest ? 'best' : ''}"><div class="hd"><div><b>${esc(l.platform || '没写平台')}</b> ${r && r.cheapest ? '<span class="tag on">最便宜</span>' : ''}<p class="soft">${esc(l.title)}</p></div>${up ? `<p class="up num">${L.money(up.value)}<small>/${up.per}</small></p>` : ''}</div>
-      <p class="num">总价 ${L.money(h.total)}${h.amount ? `，共 ${+h.amount} ${h.unit}` : ''}</p><p>${trendText(L.trend(l))}</p>
+    return `<article class="card lk ${r && r.cheapest ? 'best' : ''}"><div class="hd"><div><b>${esc(l.platform || '没写平台')}</b> ${r && r.cheapest ? '<span class="tag on">最便宜</span>' : ''}<p class="soft">${esc(l.title)}</p></div>${up ? `<p class="up num">${L.money(up.value, h.cur)}<small>/${up.per}</small></p>` : ''}</div>
+      <p class="num">总价 ${L.money(h.total, h.cur)}${h.amount ? `，共 ${+h.amount} ${h.unit}` : ''}</p><p>${trendText(L.trend(l), h.cur)}</p>
       <div class="row">${l.url ? `<a class="btn go" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${icon('open')}打开链接</a>` : '<span class="go soft">没有存链接</span>'}<button data-act="newPrice" data-id="${x.id}" data-link="${l.id}">改价格</button><button class="bare" data-act="linkMore" data-id="${x.id}" data-link="${l.id}" aria-label="历史和编辑">${icon('clock')}</button></div></article>`;
   }
   function compareHtml(x) {
     const c = L.compare(x.links);
     if (!x.links.length) return '<p class="soft">还没有链接。在购物 app 里点“分享”、复制，再回来粘贴。</p>';
-    const kinds = c.groups.map(g => `按${g.per.replace(/^\d+/, '')}`);
+    const kinds = [...new Set(c.groups.map(g => `按${g.per.replace(/^\d+/, '')}`))], apart = c.mixed || c.mixedCur;
     return (c.mixed ? `<p class="tip"><b>单位不一样，没法放在一起比。</b><br>有的${kinds.map(esc).join('，有的')}算。下面分开排。想一起比，就把规格改成同一种单位。</p>` : '')
-      + c.groups.map(g => (c.mixed ? `<h3 style="margin:14px 0 8px">按${g.per}比</h3>` : '') + g.rows.map(r => linkCard(x, r.link, r)).join('')).join('')
+      + (c.mixedCur ? '<p class="tip"><b>货币不一样，没法放在一起比。</b><br>这里不换算汇率，“最便宜”只在同一种货币里评。</p>' : '')
+      + c.groups.map(g => (apart ? `<h3 style="margin:14px 0 8px">${c.mixedCur ? `${L.currencyName(g.cur)}，` : ''}按${g.per}比</h3>` : '') + g.rows.map(r => linkCard(x, r.link, r)).join('')).join('')
       + (c.rest.length ? `<p class="tip">下面${c.rest.length === 1 ? '这个' : '这些'}没填规格数量，算不出单价，没有参加比较。</p>` + c.rest.map(l => linkCard(x, l)).join('') : '');
   }
   function paceHtml(x) {
@@ -144,11 +147,11 @@
       <button class="wide" style="margin-top:10px" data-act="manual" data-id="${x.id}">${icon('bell')}${p ? '改日期' : '我来填一个日期'}</button>`;
   }
   function pageItem(x) {
-    const f = [['位置', x.place], ['规格', x.spec], ['价格', x.price == null ? '' : L.money(x.price)], ['购买日', showDate(x.buyDate)], ['开始使用', showDate(x.startDate)],
+    const f = [['位置', x.place], ['规格', x.spec], ['价格', x.price == null ? '' : L.money(x.price, x.cur)], ['购买日', showDate(x.buyDate)], ['开始使用', showDate(x.startDate)],
       ['到期日', x.expDate ? `${showDate(x.expDate)}（${inDays(daysTo(x.expDate))}）` : ''], ['收纳盒', boxOf(x.boxId)?.name]].filter(p => p[1] !== '' && p[1] != null);
     const log = L.newestFirst(x.log), last = x.log[x.log.length - 1];
     view.innerHTML = `<header class="top"><button class="bare" data-act="back" aria-label="返回">${icon('back')}</button><h1>${esc(x.name)}</h1><button class="bare" data-act="edit" data-id="${x.id}" aria-label="编辑">${icon('pencil')}</button><button class="bare" data-act="del" data-id="${x.id}" aria-label="删除">${icon('trash')}</button></header>
-      ${x.photo ? photo(x, 'pic') : ''}<div class="tags" style="margin-top:14px">${tags(x)}</div>
+      ${x.photo ? `<button class="ph pic" data-act="view" data-id="${x.id}" aria-label="放大看照片"><span class="fit" style="--r:${ratios.get(x.photo) || 1.16}"><img data-photo="${esc(x.photo)}" data-name="${esc(x.name.slice(0, 6))}" alt=""></span></button>` : ''}<div class="tags" style="margin-top:14px">${tags(x)}</div>
       <dl class="info num"><div class="left"><div><dt>剩余数量</dt><dd>${x.qty}</dd></div>${canPutBack(x) ? `<button data-act="putBack" data-id="${x.id}" aria-label="撤销刚才的减少">${icon('undo')}撤销</button>` : ''}<button data-act="reduce" data-id="${x.id}" aria-label="手动减少一份" ${x.qty > 0 ? '' : 'disabled'}>− 减1</button></div>${f.map(p => `<div><dt>${p[0]}</dt><dd>${esc(p[1])}</dd></div>`).join('')}</dl>
       ${x.rebuy === 'want' ? `<div class="tip row" style="margin:16px 0 0"><span class="grow">已经放进“该买了”。</span><button data-act="noBuy" data-id="${x.id}">不买了</button></div>` : ''}
       ${rule()}<section><div class="sec"><h2>什么时候用完</h2></div>${paceHtml(x)}</section>
@@ -211,20 +214,76 @@
   }
 
   /* ---------- photos ---------- */
-  async function shrink(file) {
-    const open = async src => { const im = new Image(); im.src = src; await im.decode(); return im; };
+  const open = async src => { const im = new Image(); im.src = src; await im.decode(); return im; };
+  // Long side at most 1080. Long pictures (screenshots, size charts) would lose their small print that way: they keep a
+  // short side of up to 720 instead, with the long side at most 4000.
+  const SIDE = 1080, SHORT = 720, LONG = 4000;
+  // part: the square to keep, as fractions of width and height
+  async function shrink(file, part = { x: 0, y: 0, w: 1, h: 1 }) {
     const u = URL.createObjectURL(file);
     try {
       const im = await open(u).catch(async () => open(await toData(file)));
-      const k = Math.min(1, 1080 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
-      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      const W = im.naturalWidth, H = im.naturalHeight, w = W * part.w, h = H * part.h, long = Math.max(w, h), short = Math.min(w, h);
+      const k = Math.min(1, Math.max(SIDE / long, Math.min(SHORT / short, LONG / long))), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+      const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, W * part.x, H * part.y, w, h, 0, 0, c.width, c.height);
       const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .8)); if (!b) throw new Error('encode'); return b;
     } finally { URL.revokeObjectURL(u); }
   }
   const toData = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
   function dataToPhoto(id, data) { const [h, b] = data.split(','), s = atob(b), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return { id, type: h.slice(5, h.indexOf(';')), buf: a.buffer }; }
   function bytesToData(p) { const a = new Uint8Array(p.buf); let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return `data:${p.type};base64,${btoa(s)}`; }
+
+  // Moves and zooms a picture with one or two fingers (also mouse, wheel and keys). area(): the part of the stage it belongs to.
+  // cover: the picture always fills that area; otherwise it starts out whole. Returns the part of the picture inside the area.
+  function hold(stage, im, area, cover) {
+    const W = im.naturalWidth, H = im.naturalHeight, down = new Map(); let a, base, max, k = 0, cx = W / 2, cy = H / 2, tap = null, moved = 0;
+    const mid = (v, size, side) => size * k <= side + .5 ? size / 2 : Math.min(size - side / 2 / k, Math.max(side / 2 / k, v));
+    const draw = () => { k = Math.min(max, Math.max(base, k)); cx = mid(cx, W, a.w); cy = mid(cy, H, a.h); im.style.transform = `translate(${a.x + a.w / 2 - cx * k}px,${a.y + a.h / 2 - cy * k}px) scale(${k})`; stage.dataset.zoom = (k / base).toFixed(2); };
+    const measure = () => { const z = k / base || 1; a = area(); base = (cover ? Math.max : Math.min)(a.w / W, a.h / H); max = cover ? Math.max(base, a.w / Math.min(200, W, H)) : Math.max(base * 4, a.w / W * 3, 2); k = base * z; draw(); };
+    const at = e => { const r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const zoom = (p, to) => { const dx = p.x - a.x - a.w / 2, dy = p.y - a.y - a.h / 2, old = k; k = Math.min(max, Math.max(base, to)); cx += dx / old - dx / k; cy += dy / old - dy / k; draw(); };
+    im.style.width = W + 'px'; im.style.height = H + 'px';
+    stage.addEventListener('pointerdown', e => { if (e.button) return; if (!down.size) moved = 0; down.set(e.pointerId, at(e)); if (down.size > 1) moved = 99; stage.setPointerCapture(e.pointerId); });
+    stage.addEventListener('pointermove', e => {
+      const was = down.get(e.pointerId); if (!was || down.size > 2) return; const p = at(e), other = [...down].find(([i]) => i !== e.pointerId);
+      if (other) { const o = other[1], d = (q) => Math.max(1, Math.hypot(q.x - o.x, q.y - o.y)); cx -= (p.x - was.x) / 2 / k; cy -= (p.y - was.y) / 2 / k; zoom({ x: (p.x + o.x) / 2, y: (p.y + o.y) / 2 }, k * d(p) / d(was)); }
+      else { cx -= (p.x - was.x) / k; cy -= (p.y - was.y) / k; draw(); }
+      moved += Math.hypot(p.x - was.x, p.y - was.y); down.set(e.pointerId, p);
+    });
+    const up = e => {
+      if (!down.delete(e.pointerId) || e.type !== 'pointerup' || down.size || moved > 12) { if (!down.size) tap = null; return; }
+      const p = at(e), now = e.timeStamp;
+      if (tap && now - tap.t < 350 && Math.hypot(p.x - tap.x, p.y - tap.y) < 40) { tap = null; if (k > base * 1.05) { k = base; draw(); } else zoom(p, Math.max(base * 2.5, cover ? 0 : a.w / W)); }   // a long picture opens to its full width
+      else tap = { ...p, t: now };
+    };
+    stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+    stage.addEventListener('wheel', e => { e.preventDefault(); zoom(at(e), k * Math.exp(-e.deltaY / 400)); }, { passive: false });
+    stage.addEventListener('keydown', e => {
+      const s = 40 / k, m = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, -s], ArrowDown: [0, s] }[e.key], c = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
+      if (m) { cx += m[0]; cy += m[1]; draw(); } else if (e.key === '+' || e.key === '=') zoom(c, k * 1.3); else if (e.key === '-') zoom(c, k / 1.3); else return; e.preventDefault();
+    });
+    const watch = new ResizeObserver(measure); watch.observe(stage); measure();
+    return () => ({ x: (cx - a.w / 2 / k) / W, y: (cy - a.h / 2 / k) / H, w: a.w / k / W, h: a.h / k / H });
+  }
+  // A picture on the whole screen. setup gets the dialog, its stage, the picture and close(result)
+  async function fullScreen(src, label, html, setup) {
+    const im = await open(src); im.alt = ''; im.draggable = false;
+    return new Promise(done => {
+      const d = document.createElement('dialog'); d.className = 'full'; d.setAttribute('aria-label', label); let result;
+      d.innerHTML = `<div class="see" tabindex="0" aria-label="${label}"></div>${html}`; $('.see', d).append(im);
+      const close = v => { result = v; d.close(); };
+      d.addEventListener('click', e => { if (e.target.closest('[data-x]')) close(); });
+      d.addEventListener('close', () => { if ($('#toast', d)) document.body.append($('#toast')); d.remove(); done(result); setTimeout(openShare); });
+      document.body.append(d); d.showModal(); setup(d, $('.see', d), im, close); $('.see', d).focus({ preventScroll: true });
+    });
+  }
+  const viewPhoto = src => fullScreen(src, '照片，双指放大，双击放大或还原', `<button class="shut" data-x aria-label="关闭">${icon('close')}</button>`, (d, stage, im) => { hold(stage, im, () => ({ x: 0, y: 0, w: stage.clientWidth, h: stage.clientHeight })); });
+  // The square the user picks, as fractions of the picture, or undefined
+  const pickSquare = src => fullScreen(src, '裁成正方形，拖动或双指缩放照片', '<div class="frame"></div><p class="how">拖动照片挪位置，双指放大缩小</p><div class="row yes"><button class="big" data-x>取消</button><button class="solid big" id="c-ok">确定</button></div>', (d, stage, im, close) => {
+    const f = $('.frame', d), part = hold(stage, im, () => { const w = stage.clientWidth, h = stage.clientHeight, s = Math.floor(Math.min(w - 24, h - 24, 560)), a = { x: (w - s) / 2, y: (h - s) / 2, w: s, h: s }; Object.assign(f.style, { left: a.x + 'px', top: stage.offsetTop + a.y + 'px', width: s + 'px', height: s + 'px' }); return a; }, true);
+    $('#c-ok', d).onclick = () => close(part());
+  });
 
   /* ---------- item form ---------- */
   const boxPick = v => `<label>放进哪个盒子<select id="f-box">${state.boxes.length ? '' : '<option value="" selected>还没有盒子，保存时再新建</option>'}${state.boxes.map(b => `<option value="${b.id}" ${b.id === v ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}<option value="+">＋ 新盒子…</option></select></label>`;
@@ -234,49 +293,66 @@
   }
   async function needBox(d) { const s = $('#f-box', d); if (s.value && s.value !== '+') return s.value; const b = await newBox(); if (!b) return null; s.add(new Option(b.name, b.id), s.options.length - 1); s.value = b.id; return b.id; }
   function photoPick(x) {
-    return `<div class="pick"><span id="f-prev">${photo({ name: '还没有照片', photo: x.photo })}</span><div class="stack" style="gap:8px"><span class="btn file">${icon('camera')}拍照<input type="file" accept="image/*" capture="environment" data-shot aria-label="拍照"></span><span class="btn file">${icon('image')}从相册选<input type="file" accept="image/*" data-shot aria-label="从相册选"></span><button type="button" class="bare" id="f-nophoto" ${x.photo ? '' : 'hidden'}>去掉照片</button></div></div>`;
+    return `<div class="pick"><div class="stack" style="gap:8px"><button type="button" id="f-prev" aria-label="放大看照片" ${x.photo ? '' : 'disabled'}>${photo({ name: '还没有照片', photo: x.photo })}</button><button type="button" id="f-crop" ${x.photo ? '' : 'hidden'}>裁剪</button><button type="button" id="f-whole" hidden>用原图</button></div><div class="stack" style="gap:8px"><span class="btn file">${icon('camera')}拍照<input type="file" accept="image/*" capture="environment" data-shot aria-label="拍照"></span><span class="btn file">${icon('image')}从相册选<input type="file" accept="image/*" data-shot aria-label="从相册选"></span><button type="button" class="bare" id="f-nophoto" ${x.photo ? '' : 'hidden'}>去掉照片</button></div></div>`;
   }
-  function showPhoto(d, got, url) { got.data = url; got.drop = false; $('#f-prev', d).innerHTML = `<span class="ph"><img src="${url}" alt="选好的照片"></span>`; $('#f-nophoto', d).hidden = false; }
-  function bindPhoto(d, got, touch, keep) {
+  // got.data: the new photo; got.whole: the uncut one, once it is cut; got.src: the picked file, to cut from its full size
+  function showPhoto(d, got, url) { got.drop = false; $('#f-prev', d).innerHTML = `<span class="ph"><img src="${url}" alt="选好的照片"></span>`; $('#f-prev', d).disabled = false; $('#f-nophoto', d).hidden = $('#f-crop', d).hidden = false; $('#f-whole', d).hidden = !got.whole; }
+  async function newPhoto(d, got, file) { const url = await toData(await shrink(file)); Object.assign(got, { src: file, whole: '', data: url }); showPhoto(d, got, url); }
+  function bindPhoto(d, got, touch, keep, stored) {
+    const src = () => $('#f-prev img', d)?.src; let cutting = false;
+    $('#f-prev', d).onclick = () => { if (src()) viewPhoto(src()).catch(() => toast('这张照片打不开。')); };
+    $('#f-crop', d).onclick = async () => {
+      const whole = got.whole || src(); if (!whole || cutting) return; cutting = true;
+      try {
+        const part = await pickSquare(whole); if (!part) return;
+        const cut = await toData(await shrink(got.src || new Blob([dataToPhoto('', whole).buf], { type: 'image/jpeg' }), part));
+        got.whole = whole; got.data = cut; showPhoto(d, got, cut); touch(); keep();
+      } catch (e) { console.error(e); toast('没有裁成功，照片还是原来的。'); } finally { cutting = false; }
+    };
+    $('#f-whole', d).onclick = async () => { const w = got.whole; if (!w) return; got.whole = ''; got.data = w === await stored() ? '' : w; showPhoto(d, got, w); touch(); keep(); };
     const cam = $('[capture]', d); cam.addEventListener('click', () => { got.shooting = true; keep(); }); cam.addEventListener('cancel', () => { got.shooting = false; });
     $$('[data-shot]', d).forEach(inp => inp.addEventListener('change', async () => {
       const f = inp.files[0]; inp.value = ''; if (!f) return;
-      try { showPhoto(d, got, await toData(await shrink(f))); touch(); }
+      try { await newPhoto(d, got, f); touch(); }
       catch { toast('这张图打不开，换一张试试。'); } finally { got.shooting = false; if (native) native.photoDone(); keep(); }
     }));
-    $('#f-nophoto', d).onclick = () => { got.data = ''; got.drop = true; $('#f-prev', d).innerHTML = photo({ name: '还没有照片' }); $('#f-nophoto', d).hidden = true; touch(); keep(); };
+    $('#f-nophoto', d).onclick = () => { Object.assign(got, { data: '', whole: '', src: null, drop: true }); $('#f-crop', d).hidden = $('#f-whole', d).hidden = $('#f-prev', d).disabled = true; $('#f-prev', d).innerHTML = photo({ name: '还没有照片' }); $('#f-nophoto', d).hidden = true; touch(); keep(); };
   }
-  const blank = o => ({ id: uid(), boxId: '', name: '', photo: '', place: '', spec: '', qty: 1, price: null, buyDate: '', startDate: '', expDate: '', manualDate: '', rebuy: '', log: [], links: [], created: Date.now(), demo: false, ...o });
+  const blank = o => ({ id: uid(), boxId: '', name: '', photo: '', place: '', spec: '', qty: 1, price: null, cur: 'CNY', buyDate: '', startDate: '', expDate: '', manualDate: '', rebuy: '', log: [], links: [], created: Date.now(), demo: false, ...o });
   const inp = (id, label, v, a = '') => `<label>${label}<input id="${id}" value="${esc(v)}" ${a}></label>`;
+  // A price and its currency. The one picked last is the start value of every new price
+  const priceRow = (id, label, v, cur) => `<div class="two pay">${inp(id, label, v == null ? '' : v, 'inputmode="decimal" autocomplete="off"')}<label>货币<select id="${id}-cur" data-cur>${Object.keys(L.CURRENCIES).map(c => `<option value="${c}" ${c === cur ? 'selected' : ''}>${L.currencyName(c)}</option>`).join('')}</select></label></div>`;
+  const lastCur = () => L.currency(state.set.cur);
+  document.addEventListener('change', e => { if (e.target.matches('select[data-cur]')) { state.set.cur = e.target.value; saveSet().catch(er => console.warn('currency', er)); } });
   const stepper = (id, label, v) => `<div class="lab"><label for="${id}">${label}</label><div class="step"><button type="button" data-step="-1" aria-label="减一">−</button><input id="${id}" inputmode="numeric" value="${v}"><button type="button" data-step="1" aria-label="加一">＋</button></div></div>`;
   const bindStep = d => $$('[data-step]', d).forEach(b => b.onclick = () => { const i = $('input', b.parentNode); i.value = Math.min(9999, Math.max(0, (parseInt(i.value, 10) || 0) + +b.dataset.step)); i.dispatchEvent(new Event('input', { bubbles: true })); });
   const intOf = s => /^\d{1,4}$/.test(s.trim()) ? Number(s) : null;
 
   // The form is kept as a draft while it is being filled in: the system may end the app while the camera is open.
   // It goes when the form is saved or given up; one that is still there at the start is offered again.
-  const FIELDS = ['name', 'qty', 'price', 'place', 'spec', 'buy', 'start', 'exp', 'box'];
+  const FIELDS = ['name', 'qty', 'price', 'price-cur', 'place', 'spec', 'buy', 'start', 'exp', 'box'];
   async function itemForm(x, isNew, draft) {
     const got = {}; let timer = 0, over = false, keep = () => {};
     const hide = () => { if (document.hidden && timer) keep(); };
     document.addEventListener('visibilitychange', hide);
     const saved = await sheet(isNew ? '收进来' : '改一改', `<form class="stack" novalidate>${inp('f-name', '名称（只有这个必填）', x.name, 'maxlength="80" autocomplete="off" placeholder="比如：洗发水"')}<p class="err" id="e-name" role="alert"></p>${photoPick(x)}${boxPick(x.boxId)}
       <h3 style="margin-top:8px">下面的都可以不填</h3>
-      <div class="two">${stepper('f-qty', '数量', x.qty)}${inp('f-price', '价格（元）', x.price == null ? '' : x.price, 'inputmode="decimal" autocomplete="off"')}</div>
-      <div class="two">${inp('f-place', '位置', x.place, 'maxlength="60" placeholder="比如：吊柜"')}${inp('f-spec', '规格', x.spec, 'maxlength="60" placeholder="比如：500毫升"')}</div>
+      ${priceRow('f-price', '价格', x.price, x.price == null ? lastCur() : L.currency(x.cur))}
+      <div class="two">${stepper('f-qty', '数量', x.qty)}${inp('f-spec', '规格', x.spec, 'maxlength="60" placeholder="比如：500毫升"')}</div>${inp('f-place', '位置', x.place, 'maxlength="60" placeholder="比如：吊柜"')}
       <div class="two">${inp('f-buy', '购买日', x.buyDate, 'type="date"')}${inp('f-start', '开始使用日', x.startDate, 'type="date"')}</div>${inp('f-exp', '到期日', x.expDate, 'type="date"')}
       <p class="err" id="e-more" role="alert"></p><div class="foot"><button class="solid big wide">${isNew ? '收好' : '保存'}</button></div></form>`,
     (d, close, touch) => {
       keep = () => {
         clearTimeout(timer); timer = 0; if (over) return;
         const fields = Object.fromEntries(FIELDS.map(k => [k, $('#f-' + k, d).value]));
-        DB.write(s => s.meta.put({ id: 'draft', item: x.id, isNew: !!isNew, fields, photo: got.data || '', drop: !!got.drop, shooting: !!got.shooting })).catch(e => console.warn('draft', e));
+        DB.write(s => s.meta.put({ id: 'draft', item: x.id, isNew: !!isNew, fields, photo: got.data || '', whole: got.whole || '', drop: !!got.drop, shooting: !!got.shooting })).catch(e => console.warn('draft', e));
       };
       d.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(keep, 300); });
-      bindBoxPick(d); bindPhoto(d, got, touch, () => keep()); bindStep(d);
+      bindBoxPick(d); bindPhoto(d, got, touch, () => keep(), async () => x.photo ? photoUrl(x.photo) : ''); bindStep(d);
       if (draft) {
-        for (const k of FIELDS) { const f = $('#f-' + k, d), v = draft.fields[k]; if (k !== 'box' || boxOf(v)) f.value = v; }
-        if (draft.photo) showPhoto(d, got, draft.photo); else if (draft.drop) $('#f-nophoto', d).click();
-        if (draft.shooting && native) lostShot().then(url => { if (url && !over) { showPhoto(d, got, url); keep(); native.photoDone(); toast('刚拍的照片也找回来了。'); } });
+        for (const k of FIELDS) { const f = $('#f-' + k, d), v = k === 'price-cur' ? L.currency(draft.fields[k]) : draft.fields[k]; if (k !== 'box' || boxOf(v)) f.value = v; }
+        if (draft.photo) { got.data = draft.photo; got.whole = draft.whole || ''; showPhoto(d, got, draft.photo); } else if (draft.drop) $('#f-nophoto', d).click();
+        if (draft.shooting && native) lostShot().then(async b => { if (b && !over) { await newPhoto(d, got, b); keep(); native.photoDone(); toast('刚拍的照片也找回来了。'); } }).catch(e => console.warn('shot', e));
         touch();
       }
       let busy = false;
@@ -290,7 +366,7 @@
         try {
           const boxId = await needBox(d); if (!boxId) return;
           const n = copy(x), old = x.photo;
-          Object.assign(n, { name, qty, price, boxId, place: v('f-place'), spec: v('f-spec'), buyDate: v('f-buy'), startDate: v('f-start'), expDate: v('f-exp'), demo: false });
+          Object.assign(n, { name, qty, price, cur: price == null ? 'CNY' : v('f-price-cur'), boxId, place: v('f-place'), spec: v('f-spec'), buyDate: v('f-buy'), startDate: v('f-start'), expDate: v('f-exp'), demo: false });
           if (n.qty > 0 && x.qty === 0) n.rebuy = '';
           if (got.data) n.photo = uid(); else if (got.drop) n.photo = '';
           over = true; clearTimeout(timer);
@@ -307,7 +383,7 @@
   }
   const dropDraft = () => DB.write(s => s.meta.delete('draft')).catch(e => console.warn('draft', e));
   // The photo taken while the app was gone: the Android app still has the file and serves it as /shot
-  const lostShot = () => fetch('shot').then(r => r.ok ? r.blob() : null).then(async b => b && b.size ? toData(await shrink(b)) : '').catch(e => { console.warn('shot', e); return ''; });
+  const lostShot = () => fetch('shot').then(r => r.ok ? r.blob() : null).then(b => b && b.size ? b : null).catch(e => { console.warn('shot', e); return null; });
   async function resumeDraft() {
     const t = await DB.get('meta', 'draft').catch(() => null); if (!t) return;
     const x = t.isNew ? blank({ id: t.item, boxId: state.boxes[0]?.id || '' }) : itemOf(t.item);
@@ -323,13 +399,13 @@
 
   /* ---------- links ---------- */
   const unitPick = v => `<label>单位<select id="l-unit"><option value="">选一个</option>${Object.keys(L.UNITS).map(u => `<option ${u === v ? 'selected' : ''}>${u}</option>`).join('')}</select></label>`;
-  const priceFields = h => `<div class="two">${inp('l-total', '总价（元）', h.total == null ? '' : h.total, 'inputmode="decimal" autocomplete="off"')}<div></div></div><div class="two">${inp('l-amount', '规格数量', h.amount || '', 'autocomplete="off" placeholder="24×110"')}${unitPick(h.unit)}</div><p class="soft" id="l-calc" aria-live="polite"></p>`;
+  const priceFields = h => `${priceRow('l-total', '总价', h.total, h.cur ? L.currency(h.cur) : lastCur())}<div class="two">${inp('l-amount', '规格数量', h.amount || '', 'autocomplete="off" placeholder="24×110"')}${unitPick(h.unit)}</div><p class="soft" id="l-calc" aria-live="polite"></p>`;
   function readPrice(d) {
     const v = id => $('#' + id, d).value.trim(), total = L.parsePrice(v('l-total')), raw = v('l-amount'), amount = raw ? L.parseAmount(raw) : null, unit = v('l-unit');
-    return { rec: { date: L.today(), total, amount, unit: amount ? unit : '' }, bad: total == null ? '总价要填数字，比如 39.9。' : raw && !amount ? '规格数量要填数字，也可以写成 24×110。' : amount && !unit ? '还要选一个单位，才能算单价。' : '' };
+    return { rec: { date: L.today(), total, amount, unit: amount ? unit : '', cur: v('l-total-cur') }, bad: total == null ? '总价要填数字，比如 39.9。' : raw && !amount ? '规格数量要填数字，也可以写成 24×110。' : amount && !unit ? '还要选一个单位，才能算单价。' : '' };
   }
   function bindPrice(d) {
-    const f = () => { const { rec } = readPrice(d), u = rec.total != null && L.unitPrice(rec); $('#l-calc', d).innerHTML = u ? `单价 <b>${L.money(u.value)}/${u.per}</b>${/[*xX×✕]/.test($('#l-amount', d).value) ? `，共 ${rec.amount} ${rec.unit}` : ''}` : '写上一共有多少，就能算单价。一箱24包、每包110抽，写 24×110，选“抽”。'; };
+    const f = () => { const { rec } = readPrice(d), u = rec.total != null && L.unitPrice(rec); $('#l-calc', d).innerHTML = u ? `单价 <b>${L.money(u.value, rec.cur)}/${u.per}</b>${/[*xX×✕]/.test($('#l-amount', d).value) ? `，共 ${rec.amount} ${rec.unit}` : ''}` : '写上一共有多少，就能算单价。一箱24包、每包110抽，写 24×110，选“抽”。'; };
     d.addEventListener('input', f); d.addEventListener('change', f); f();
   }
   const pasteBox = `<label>把分享文字粘贴到这里<textarea id="p-text" placeholder="在购物 app 里点“分享”，再点“复制链接”，然后长按这里粘贴"></textarea></label>`;
@@ -338,7 +414,7 @@
 
   // item: add to it. No item: the user picks an existing one or creates one.
   async function linkForm(item, l, p) {
-    const h = l ? L.latest(l) : { total: p?.total, amount: p?.amount, unit: p?.unit };
+    const h = l ? { ...L.latest(l), cur: L.currency(L.latest(l).cur) } : { total: p?.total, amount: p?.amount, unit: p?.unit };
     const like = !item && p && state.items.find(x => p.name.includes(x.name));
     return sheet(l ? '编辑链接' : p ? '核对一下' : '加链接', `<form class="stack" novalidate>
       ${p ? `<p class="tip">${p.url || p.name ? who() + '拆出了这些，看看对不对。' : '没认出链接，请自己填。'}${p.total == null ? '价格没找到，要补一下。' : ''}</p>` : ''}
@@ -441,8 +517,8 @@
   /* ---------- backup ---------- */
   async function exportAll() {
     const photos = []; for (const p of await DB.all('photos')) if (p.buf) photos.push({ id: p.id, data: bytesToData(p) });
-    const { theme, cat, low, exp } = state.set;
-    const text = JSON.stringify({ app: 'home-stash', version: 1, exported: L.today(), settings: { theme, cat, low, exp }, boxes: state.boxes, items: state.items, photos }), blob = native ? null : new Blob([text], { type: 'application/json' });
+    const { theme, cat, low, exp } = state.set, cur = lastCur();
+    const text = JSON.stringify({ app: 'home-stash', version: L.backupVersion(state.items), exported: L.today(), settings: { theme, cat, low, exp, cur }, boxes: state.boxes, items: state.items, photos }), blob = native ? null : new Blob([text], { type: 'application/json' });
     const filename = `maoshouzhe-${L.today()}.json`;
     if (native) {
       native.backupStart();
@@ -480,6 +556,7 @@
 
   /* ---------- taps ---------- */
   const A = {
+    async view({ id }) { const src = await photoUrl(itemOf(id).photo); if (src && !$('.pic.no')) await viewPhoto(src).catch(() => toast('这张照片打不开。')); },
     back() { const [p, id] = route(), x = p === 'item' && itemOf(id); if (history.state && history.state.inner) history.back(); else go(x ? 'box-' + x.boxId : 'home'); },
     clearFind() { query = ''; $('#find').value = ''; found(); $('#find').focus(); },
     async copyList() {
@@ -514,9 +591,9 @@
     used: ({ id }) => used(itemOf(id)), undo: ({ id }) => undo(id), reduce: ({ id }) => reduce(id), putBack: ({ id }) => putBack(id),
     async noBuy({ id }) { const n = copy(itemOf(id)); n.rebuy = 'no'; await commit(n); render(); },
     async restock({ id }) {
-      const x = itemOf(id), r = await sheet('买回来了', `<form class="stack" novalidate><div class="two">${stepper('r-qty', '买了几份', 1)}${inp('r-price', '价格（元，可不填）', '', 'inputmode="decimal" autocomplete="off"')}</div><div class="two">${inp('r-buy', '购买日', L.today(), 'type="date"')}${inp('r-start', '开始使用日', x.qty ? x.startDate : L.today(), 'type="date"')}</div>${inp('r-exp', '新的到期日（可不填）', x.qty ? x.expDate : '', 'type="date"')}<p class="err" id="e-r" role="alert"></p><button class="solid big wide">放回盒子</button></form>`,
-        (d, close) => { bindStep(d); $('form', d).onsubmit = e => { e.preventDefault(); const v = i => $('#' + i, d).value.trim(), qty = intOf(v('r-qty')), price = v('r-price') ? L.parsePrice(v('r-price')) : null; const bad = !qty ? '至少买一份吧。' : v('r-price') && price == null ? '价格要填数字，比如 39.9。' : ''; $('#e-r', d).textContent = bad; if (!bad) close({ qty, price, buyDate: v('r-buy'), startDate: v('r-start'), expDate: v('r-exp') }); }; });
-      if (!r) return; const n = copy(x); n.qty = Math.min(9999, n.qty + r.qty); if (r.price != null) n.price = r.price; Object.assign(n, { buyDate: r.buyDate, startDate: r.startDate, expDate: r.expDate, rebuy: '' }); await commitOwn(n); render(); toast(`放好了，现在有${n.qty}份。`);
+      const x = itemOf(id), r = await sheet('买回来了', `<form class="stack" novalidate>${stepper('r-qty', '买了几份', 1)}${priceRow('r-price', '价格（可不填）', '', lastCur())}<div class="two">${inp('r-buy', '购买日', L.today(), 'type="date"')}${inp('r-start', '开始使用日', x.qty ? x.startDate : L.today(), 'type="date"')}</div>${inp('r-exp', '新的到期日（可不填）', x.qty ? x.expDate : '', 'type="date"')}<p class="err" id="e-r" role="alert"></p><button class="solid big wide">放回盒子</button></form>`,
+        (d, close) => { bindStep(d); $('form', d).onsubmit = e => { e.preventDefault(); const v = i => $('#' + i, d).value.trim(), qty = intOf(v('r-qty')), price = v('r-price') ? L.parsePrice(v('r-price')) : null; const bad = !qty ? '至少买一份吧。' : v('r-price') && price == null ? '价格要填数字，比如 39.9。' : ''; $('#e-r', d).textContent = bad; if (!bad) close({ qty, price, cur: v('r-price-cur'), buyDate: v('r-buy'), startDate: v('r-start'), expDate: v('r-exp') }); }; });
+      if (!r) return; const n = copy(x); n.qty = Math.min(9999, n.qty + r.qty); if (r.price != null) Object.assign(n, { price: r.price, cur: r.cur }); Object.assign(n, { buyDate: r.buyDate, startDate: r.startDate, expDate: r.expDate, rebuy: '' }); await commitOwn(n); render(); toast(`放好了，现在有${n.qty}份。`);
     },
     async manual({ id }) {
       const x = itemOf(id), v = await sheet('大约哪天用完？', `<form class="stack">${inp('m-date', '日期', x.manualDate || L.addDays(L.today(), 30), 'type="date"')}<button class="solid big wide">记下</button>${x.manualDate ? '<button type="button" class="wide" id="m-no">不用提醒</button>' : ''}</form>`, (d, close) => { $('form', d).onsubmit = e => { e.preventDefault(); const t = $('#m-date', d).value; if (L.isDate(t)) close(t); }; const n = $('#m-no', d); if (n) n.onclick = () => close('none'); });
@@ -529,12 +606,12 @@
     async addLink({ id }) { const x = itemOf(id), p = await pasteSheet(x); if (p && await linkForm(x, null, p === 'hand' ? null : p)) { render(); toast('链接存好了。'); } },
     async newPrice({ id, link }) {
       const l = itemOf(id).links.find(y => y.id === link), h = L.latest(l);
-      const r = await sheet('现在多少钱？', `<form class="stack" novalidate><p class="soft">上次 ${showDate(h.date)}：${L.money(h.total)}${h.amount ? `，${h.amount} ${h.unit}` : ''}</p>${priceFields({ ...h, total: '' })}<p class="err" id="e-n" role="alert"></p><button class="solid big wide">记下新价格</button></form>`, (d, close) => { bindPrice(d); $('form', d).onsubmit = e => { e.preventDefault(); const { rec, bad } = readPrice(d); $('#e-n', d).textContent = bad; if (!bad) close(rec); }; });
+      const r = await sheet('现在多少钱？', `<form class="stack" novalidate><p class="soft">上次 ${showDate(h.date)}：${L.money(h.total, h.cur)}${h.amount ? `，${h.amount} ${h.unit}` : ''}</p>${priceFields({ ...h, cur: L.currency(h.cur), total: '' })}<p class="err" id="e-n" role="alert"></p><button class="solid big wide">记下新价格</button></form>`, (d, close) => { bindPrice(d); $('form', d).onsubmit = e => { e.preventDefault(); const { rec, bad } = readPrice(d); $('#e-n', d).textContent = bad; if (!bad) close(rec); }; });
       if (!r) return; const n = copy(itemOf(id)), k = n.links.find(y => y.id === link); k.history.push(r); await commitOwn(n); render(); const t = L.trend(k); toast({ up: `涨价了，${who()}皱了皱眉。`, down: `降价了，${who()}点了点头。`, same: '价格没变。', na: '记下了。' }[t.dir]);
     },
     async linkMore({ id, link }) {
       const l = itemOf(id).links.find(y => y.id === link), hs = l.history;
-      const v = await sheet('价格记录', `<ul class="hist num">${hs.map((h, i) => { const u = L.unitPrice(h); return `<li><span>${showDate(h.date)}<br><span class="soft">${L.money(h.total)}${h.amount ? `，${h.amount} ${h.unit}` : ''}</span></span><span style="text-align:right"><b>${u ? L.money(u.value) + '/' + u.per : ''}</b><br>${i ? trendText(L.change(hs[i - 1], h)) : '<span class="soft">第一次记</span>'}</span></li>`; }).reverse().join('')}</ul><div class="stack" style="margin-top:14px"><button class="wide" data-v="edit">${icon('pencil')}编辑链接</button><button class="wide" data-v="del">${icon('trash')}删除链接</button></div>`, (d, close) => $$('[data-v]', d).forEach(b => b.onclick = () => close(b.dataset.v)));
+      const v = await sheet('价格记录', `<ul class="hist num">${hs.map((h, i) => { const u = L.unitPrice(h); return `<li><span>${showDate(h.date)}<br><span class="soft">${L.money(h.total, h.cur)}${h.amount ? `，${h.amount} ${h.unit}` : ''}</span></span><span style="text-align:right"><b>${u ? L.money(u.value, h.cur) + '/' + u.per : ''}</b><br>${i ? trendText(L.change(hs[i - 1], h), h.cur) : '<span class="soft">第一次记</span>'}</span></li>`; }).reverse().join('')}</ul><div class="stack" style="margin-top:14px"><button class="wide" data-v="edit">${icon('pencil')}编辑链接</button><button class="wide" data-v="del">${icon('trash')}删除链接</button></div>`, (d, close) => $$('[data-v]', d).forEach(b => b.onclick = () => close(b.dataset.v)));
       if (v === 'edit' && await linkForm(itemOf(id), l)) render();
       if (v === 'del' && await ask('删除这个链接？', '价格记录会一起删掉。', [['y', '删除'], ['', '取消']])) { const n = copy(itemOf(id)); n.links = n.links.filter(y => y.id !== link); await commitOwn(n); render(); }
     },

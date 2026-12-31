@@ -155,3 +155,31 @@ test('amounts: a number in front, packs side by side, per pack', () => {
   // no guessing: totals, sizes, model numbers, other packs
   eq(['每日坚果750g/30包', '卷纸10卷 1400克', '垫子20x30cm', 'A4*500张', '6提60卷', '500ml/瓶 2箱', '3层110抽'].map(f), ['750克', '1400克', '30厘米', '500张', '60卷', '500毫升', '110抽']);
 });
+const priced = (id, ...h) => ({ id, history: h.map(([total, amount, unit, cur]) => ({ date: '2026-01-01', total, amount, unit, cur })) });
+test('currency: signs, names, no added decimals', () => {
+  eq(Object.keys(L.CURRENCIES), ['CNY', 'USD', 'EUR', 'GBP', 'JPY', 'KRW', 'TWD', 'HKD', 'MOP', 'SGD', 'MYR', 'THB', 'CAD', 'AUD']);
+  const signs = Object.values(L.CURRENCIES).map(c => c[0]); eq(new Set(signs).size, signs.length);
+  eq([L.currencyName('CNY'), L.currencyName('JPY'), L.currencyName('constructor')], ['¥ 人民币', 'JP¥ 日元', '¥ 人民币']);
+  eq([L.money(1200, 'JPY'), L.money(12.5, 'USD'), L.money(.25, 'EUR'), L.money(9900, 'KRW'), L.money(12.5)], ['JP¥1200', 'US$12.50', '€0.25', '₩9900', '¥12.50']);
+});
+test('currency: old data without one is yuan, numbers unchanged', () => {
+  const file = { app: 'home-stash', version: 1, boxes: [{ id: 'b', name: 'x' }], items: [{ id: 'i', boxId: 'b', name: 'n', price: 25.8, links: [{ id: 'l', history: [{ date: '2026-01-01', total: 19.9, amount: 2, unit: '卷' }] }] }, { id: 'j', boxId: 'b', name: 'm', price: 3, cur: 'XXX' }] };
+  const r = L.readBackup(JSON.stringify(file)); eq(pick(r.items[0], 'price', 'cur'), [25.8, 'CNY']); eq(r.items[0].links[0].history[0], { date: '2026-01-01', total: 19.9, amount: 2, unit: '卷', cur: 'CNY' }); eq([r.items[1].cur, r.settings.cur], ['CNY', 'CNY']);
+  // the same record, saved here before there were currencies: nothing to merge
+  eq(L.merge({ boxes: r.boxes, items: file.items.map(x => ({ ...item(x), photo: '' })) }, r, () => 'new').items, []);
+  eq(L.compare([link('old', [10, 1, '卷']), priced('new', [9, 1, '卷', 'CNY'])]).groups.length, 1);
+  eq(L.trend({ history: [{ total: 10, amount: 1, unit: '卷' }, { total: 9, amount: 1, unit: '卷', cur: 'CNY' }] }).dir, 'down');
+});
+test('currency: through backup and merge', () => {
+  const x = { ...item({ id: 'i', boxId: 'b', name: 'n', price: 1200, cur: 'JPY' }), links: [{ id: 'l', platform: '', title: '', url: '', ...priced('l', [5, 1, '卷', 'USD']) }] };
+  const file = { app: 'home-stash', version: L.backupVersion([x]), settings: { cur: 'JPY' }, boxes: [{ id: 'b', name: 'x' }], items: [x] }, r = L.readBackup(JSON.stringify(file));
+  eq([file.version, r.items[0].cur, r.items[0].links[0].history[0].cur, r.settings.cur], [2, 'JPY', 'USD', 'JPY']);
+  const m = L.merge({ boxes: r.boxes, items: [{ ...r.items[0], cur: 'CNY' }] }, r, () => 'new'); eq(m.items.map(y => [y.price, y.cur]), [[1200, 'JPY']]);   // same number, other money: both stay
+  eq(L.backupVersion([item({ price: 5 }), item({ price: 5, cur: 'CNY' })]), 1);
+});
+test('currency: never compared with another', () => {
+  const r = L.compare([priced('a', [10, 1, '卷', 'CNY']), priced('b', [5, 1, '卷', 'JPY']), priced('c', [12, 1, '卷', 'CNY']), priced('d', [1, 1, '克', 'CNY'])]);
+  eq([r.mixed, r.mixedCur], [true, true]); eq(r.groups.map(g => [g.cur, g.kind, g.rows.map(x => [x.link.id, x.cheapest])]), [['CNY', '卷', [['a', true], ['c', false]]], ['JPY', '卷', [['b', false]]], ['CNY', 'mass', [['d', false]]]]);
+  eq(L.trend(priced('a', [100, 1, '卷', 'CNY'], [5, 1, '卷', 'USD'])), { dir: 'na', why: 'cur' }); eq(L.trend(priced('a', [100, null, '', 'CNY'], [5, null, '', 'USD'])).dir, 'na');
+  eq(L.trend(priced('a', [100, null, '', 'USD'], [5, null, '', 'USD'])).dir, 'down');
+});

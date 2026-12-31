@@ -27,6 +27,13 @@
   const ALIAS = new Map(Object.values(UNITS).flatMap(u => u.alias.map(a => [a, u.name])));
   const UNIT_RE = [...ALIAS.keys()].sort((a, b) => b.length - a.length).join('|');
 
+  // Every price keeps the currency the user picked. Prices from before 1.3.0 have none: they are yuan. No exchange rates,
+  // so prices in different currencies are never compared.
+  const CURRENCIES = { CNY: ['¥', '人民币'], USD: ['US$', '美元'], EUR: ['€', '欧元'], GBP: ['£', '英镑'], JPY: ['JP¥', '日元'], KRW: ['₩', '韩元'], TWD: ['NT$', '新台币'], HKD: ['HK$', '港币'],
+    MOP: ['MOP$', '澳门元'], SGD: ['S$', '新加坡元'], MYR: ['RM', '马来西亚令吉'], THB: ['฿', '泰铢'], CAD: ['CA$', '加元'], AUD: ['A$', '澳元'] };
+  const currency = c => typeof c === 'string' && Object.hasOwn(CURRENCIES, c) ? c : 'CNY';
+  const currencyName = c => CURRENCIES[currency(c)].join(' ');
+
   const half = s => String(s == null ? '' : s).replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
   // "110", "24×110", "24*110" → number, or null
   function parseAmount(s) {
@@ -79,23 +86,25 @@
     return { kind: u.kind, value: rec.total / (rec.amount * u.factor) * n, per: label };
   }
   const latest = link => link.history[link.history.length - 1];
-  // Links in groups of comparable units, each sorted from cheap to expensive
+  // Links in groups of one currency and comparable units, each sorted from cheap to expensive
   function compare(links) {
     const groups = new Map(), rest = [];
     for (const link of links) {
       const up = unitPrice(latest(link));
       if (!up) { rest.push(link); continue; }
-      if (!groups.has(up.kind)) groups.set(up.kind, { kind: up.kind, per: up.per, rows: [] });
-      groups.get(up.kind).rows.push({ link, value: up.value });
+      const cur = currency(latest(link).cur), k = cur + ' ' + up.kind;
+      if (!groups.has(k)) groups.set(k, { kind: up.kind, cur, per: up.per, rows: [] });
+      groups.get(k).rows.push({ link, value: up.value });
     }
     const list = [...groups.values()].sort((a, b) => b.rows.length - a.rows.length);
     for (const g of list) {
       g.rows.sort((a, b) => a.value - b.value);
       for (const r of g.rows) r.cheapest = g.rows.length > 1 && r.value - g.rows[0].value < 1e-9;
     }
-    return { groups: list, rest, mixed: list.length > 1 };
+    return { groups: list, rest, mixed: new Set(list.map(g => g.kind)).size > 1, mixedCur: new Set(list.map(g => g.cur)).size > 1 };
   }
   function change(prev, cur) {
+    if (currency(prev.cur) !== currency(cur.cur)) return { dir: 'na', why: 'cur' };
     const a = unitPrice(prev), b = unitPrice(cur);
     if (!a && !b) return moved(prev.total, cur.total, null);
     if (!a || !b || a.kind !== b.kind) return { dir: 'na' };
@@ -106,9 +115,10 @@
     return { dir: Math.abs(d) < 1e-9 ? 'same' : d > 0 ? 'up' : 'down', diff: Math.abs(d), pct: a > 0 ? Math.abs(d) / a * 100 : null, per };
   }
   const trend = link => link.history.length < 2 ? null : change(link.history[link.history.length - 2], latest(link));
-  function money(v) {
-    if (v >= 1 || v === 0) return '¥' + v.toFixed(2).replace(/\.00$/, '');
-    return '¥' + v.toFixed(v >= .1 ? 3 : 4).replace(/(\.\d\d\d*?)0+$/, '$1');
+  function money(v, cur) {
+    const sign = CURRENCIES[currency(cur)][0];
+    if (v >= 1 || v === 0) return sign + v.toFixed(2).replace(/\.00$/, '');
+    return sign + v.toFixed(v >= .1 ? 3 : 4).replace(/(\.\d\d\d*?)0+$/, '$1');
   }
 
   // Shopping apps' share text
@@ -281,14 +291,14 @@
   function readBackup(text) {
     let j; try { j = JSON.parse(text); } catch { throw new Error('这不是备份文件，或者文件已经损坏。'); }
     if (!j || j.app !== 'home-stash' || !Array.isArray(j.boxes) || !Array.isArray(j.items)) throw new Error('这不是猫收着的备份文件。');
-    if (j.version > 1) throw new Error('这个备份来自更新的版本，请先更新 app。');
+    if (j.version > 2) throw new Error('这个备份来自更新的版本，请先更新 app。');
     const photos = arr(j.photos).filter(p => p && key(p.id) && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(p.data) && (p.data.length - p.data.indexOf(',') - 1) % 4 === 0).map(p => ({ id: p.id, data: p.data }));
     const has = new Set(photos.map(p => p.id));
     const boxes = arr(j.boxes).filter(b => b && key(b.id)).map((b, i) => ({ id: b.id, name: str(b.name, 20) || '没名字的盒子', order: num(b.order, i), look: num(b.look, 0) % 3 | 0, demo: b.demo === true }));
     const ids = new Set(boxes.map(b => b.id));
     const items = arr(j.items).filter(x => x && key(x.id)).map(x => ({
       id: x.id, boxId: ids.has(x.boxId) ? x.boxId : '', name: str(x.name, 80) || '没名字的东西', photo: has.has(x.photo) ? x.photo : '',
-      place: str(x.place), spec: str(x.spec), qty: Math.min(9999, Math.floor(num(x.qty, 1))), price: x.price == null ? null : num(x.price, null),
+      place: str(x.place), spec: str(x.spec), qty: Math.min(9999, Math.floor(num(x.qty, 1))), price: x.price == null ? null : num(x.price, null), cur: currency(x.cur),
       buyDate: date(x.buyDate), startDate: date(x.startDate), expDate: date(x.expDate), manualDate: date(x.manualDate),
       rebuy: ['want', 'no'].includes(x.rebuy) ? x.rebuy : '', created: num(x.created, 0), demo: x.demo === true,
       log: arr(x.log).filter(e => e && isDate(e.date)).map((e, i) => {
@@ -297,7 +307,7 @@
       }),
       links: arr(x.links).filter(l => l && key(l.id)).map(l => ({
         id: l.id, platform: str(l.platform, 20), title: str(l.title, 80), url: safeUrl(str(l.url, 4000)),
-        history: arr(l.history).filter(h => h && isDate(h.date) && num(h.total, null) !== null).map(h => ({ date: h.date, total: h.total, amount: num(h.amount, null) || null, unit: UNITS[h.unit] ? h.unit : '' }))
+        history: arr(l.history).filter(h => h && isDate(h.date) && num(h.total, null) !== null).map(h => ({ date: h.date, total: h.total, amount: num(h.amount, null) || null, unit: UNITS[h.unit] ? h.unit : '', cur: currency(h.cur) }))
       })).filter(l => l.history.length)
     }));
     if (items.some(x => !x.boxId)) {
@@ -306,8 +316,11 @@
       items.forEach(x => { x.boxId = x.boxId || b.id; });
     }
     const s = j.settings || {};
-    return { boxes, items, photos, settings: { theme: ['cream', 'pink', 'matcha'].includes(s.theme) ? s.theme : 'cream', cat: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].includes(s.cat) ? s.cat : 'b', low: days(s.low, 7), exp: days(s.exp, 14) }, exported: date(j.exported) };
+    return { boxes, items, photos, settings: { theme: ['cream', 'pink', 'matcha'].includes(s.theme) ? s.theme : 'cream', cat: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].includes(s.cat) ? s.cat : 'b', low: days(s.low, 7), exp: days(s.exp, 14), cur: currency(s.cur) }, exported: date(j.exported) };
   }
+
+  // Versions before 1.3.0 would read foreign prices as yuan. Version 2 makes them ask for an update instead
+  const backupVersion = items => items.some(x => currency(x.cur) !== 'CNY' || x.links.some(l => l.history.some(h => currency(h.cur) !== 'CNY'))) ? 2 : 1;
 
   // Adds a backup to what is here without losing either side. Same record: kept once. Changed on one side: mine stays, the
   // backup's comes in beside it. Untouched examples give way. Boxes of one name become one.
@@ -337,7 +350,7 @@
     return out;
   }
 
-  const api = { today, isDate, addDays, daysBetween, UNITS, parseAmount, parsePrice, findAmount, unitPrice, latest, compare, change, trend, money, safeUrl, parseShare, usagePace, predict, alerts, reminders, search, shoppingList, backupDay, finish, undoFinish, reduce, undoReduce, moveFinish, newestFirst, readBackup, merge };
+  const api = { today, isDate, addDays, daysBetween, UNITS, CURRENCIES, currency, currencyName, parseAmount, parsePrice, findAmount, unitPrice, latest, compare, change, trend, money, safeUrl, parseShare, usagePace, predict, alerts, reminders, search, shoppingList, backupDay, finish, undoFinish, reduce, undoReduce, moveFinish, newestFirst, readBackup, backupVersion, merge };
   root.Logic = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);
