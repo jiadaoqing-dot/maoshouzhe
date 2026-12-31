@@ -203,7 +203,7 @@
   addEventListener('scroll', () => { render.y = scrollY; }, { passive: true });
   addEventListener('hashchange', () => { moving = false; $$('dialog[open]:not(.stage)').forEach(d => d.close()); render(); setTimeout(openShare); });
   let day = L.today();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && day !== L.today()) { day = L.today(); render(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && day !== L.today()) { day = L.today(); render(); popLater(); } });
 
   function applyLook() {
     const r = document.documentElement; r.dataset.look = state.set.theme;
@@ -366,7 +366,7 @@
         try {
           const boxId = await needBox(d); if (!boxId) return;
           const n = copy(x), old = x.photo;
-          Object.assign(n, { name, qty, price, cur: price == null ? 'CNY' : v('f-price-cur'), boxId, place: v('f-place'), spec: v('f-spec'), buyDate: v('f-buy'), startDate: v('f-start'), expDate: v('f-exp'), demo: false });
+          Object.assign(n, { name, qty, price, cur: price == null ? 'CNY' : v('f-price-cur'), boxId, place: v('f-place'), spec: v('f-spec'), buyDate: v('f-buy'), startDate: v('f-start'), expDate: v('f-exp'), demo: false, checked: L.today() });
           L.empty(n); if (n.qty > 0 && x.qty === 0) n.rebuy = '';
           if (got.data) n.photo = uid(); else if (got.drop) n.photo = '';
           over = true; clearTimeout(timer);
@@ -385,12 +385,13 @@
   // The photo taken while the app was gone: the Android app still has the file and serves it as /shot
   const lostShot = () => fetch('shot').then(r => r.ok ? r.blob() : null).then(b => b && b.size ? b : null).catch(e => { console.warn('shot', e); return null; });
   async function resumeDraft() {
-    const t = await DB.get('meta', 'draft').catch(() => null); if (!t) return;
+    const t = await DB.get('meta', 'draft').catch(() => null); if (!t) return false;
     const x = t.isNew ? blank({ id: t.item, boxId: state.boxes[0]?.id || '' }) : itemOf(t.item);
-    if (!x) return dropDraft();
+    if (!x) { await dropDraft(); return false; }
     const name = t.fields.name.trim(), a = await ask(name ? `“${name}”还没存好` : '有件东西还没存好', '上次填到一半，app 就关掉了。填过的都还在。', [['y', '接着填'], ['no', '不要了']]);
-    if (a === 'no') return dropDraft();
+    if (a === 'no') await dropDraft();
     if (a === 'y') { const n = await itemForm(x, t.isNew, t); if (n) { render(); go('item-' + n.id); toast('存好了。'); } }
+    return true;   // something was asked
   }
   let asked = false;
   // The first day with something of their own, to count from until there is a backup
@@ -415,7 +416,7 @@
   // item: add to it. No item: the user picks an existing one or creates one.
   async function linkForm(item, l, p) {
     const h = l ? { ...L.latest(l), cur: L.currency(L.latest(l).cur) } : { total: p?.total, amount: p?.amount, unit: p?.unit };
-    const like = !item && p && state.items.find(x => p.name.includes(x.name));
+    const like = !item && p && L.alike(state.items, p.name);
     return sheet(l ? '编辑链接' : p ? '核对一下' : '加链接', `<form class="stack" novalidate>
       ${p ? `<p class="tip">${p.url || p.name ? who() + '拆出了这些，看看对不对。' : '没认出链接，请自己填。'}${p.total == null ? '价格没找到，要补一下。' : ''}</p>` : ''}
       ${item ? '' : `<label>记到哪件东西下面<select id="l-item"><option value="">＋ 新的东西</option>${state.items.map(x => `<option value="${x.id}" ${x === like ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label><div id="l-new" class="stack">${inp('l-name', '新东西叫什么', p?.name || '', 'maxlength="80"')}${boxPick(state.boxes[0]?.id)}</div>`}
@@ -450,6 +451,64 @@
       const f = () => { const t = $('#p-text', d).value; if (!t.trim()) { $('#p-err', d).textContent = '先把分享文字粘贴进来。'; return; } close(L.parseShare(t)); };
       $('#p-go', d).onclick = f; bindClip(d, f); if (item) $('#p-hand', d).onclick = () => close('hand');
     });
+
+  /* ---------- windows that open by themselves ---------- */
+  const talk = html => `<div class="hero talk"><div class="say">${html}</div><div class="cat">${svg('big_' + state.set.cat)}</div></div>`;
+  const remember = (keys, more = {}) => { Object.assign(state.set, more, { seen: L.saw(state.set.seen, keys, L.today()) }); return saveSet(); };
+  const pickOne = (d, close) => { fillPhotos(d); $$('[data-v]', d).forEach(b => b.onclick = () => close(b.dataset.v)); };
+  // Sharing something that is still there: false when the user would rather not buy it
+  async function stillWant(p) {
+    const a = L.already(state.items, p, lastCur(), L.today(), state.set.seen); if (!a) return true;
+    const x = a.item, e = a.price && a.price.extra, when = a.price && showDate(a.price.date);
+    await remember([a.key]);
+    const v = await sheet('等一下，家里还有', `${talk(`<p><b>${esc(x.name)}</b>还有<b>${x.qty}份</b>${a.out ? `，大概能用到<b>${showDate(a.out)}</b>` : ''}。</p>${a.price ? `<p style="margin-top:6px">${e ? `按上次（${when}）的单价算，这次<b class="${e > 0 ? 'warn' : 'good'}">${e > 0 ? '贵' : '便宜'}了${L.money(Math.abs(e), lastCur())}</b>。` : `单价和上次（${when}）一样。`}</p>` : ''}`)}<div class="stack"><button class="solid big wide" data-v="no">那先不买了</button><button class="wide" data-v="go">还是记下来</button></div>`, pickOne);
+    if (v !== 'go') toast('好，这次就不记了。');
+    return v === 'go';
+  }
+  async function popSoon({ list }) {
+    const food = list.every(a => /[厨食餐饮茶奶米菜果]|冰箱|冷冻|冷藏/.test(boxOf(a.item.boxId)?.name || '')), n = list[0].days;
+    await sheet(food ? '先吃我！' : '我们快到期了', `<div class="bx soon">${svg('bb0', '0 0 400 340')}<span class="in" data-n="${list.length}">${list.map(a => photo(a.item)).join('')}</span>${svg('bf0', '0 0 400 340')}<span class="lb"><span class="hand">${n ? n === 1 ? '明天到期' : `还剩${n}天` : '今天到期'}</span></span></div>
+      <div class="list">${list.map(a => row(a.item, true)).join('')}</div><button class="solid big wide" style="margin-top:14px" data-v="ok">知道了</button>`, pickOne);
+  }
+  async function popCheck({ list }) {
+    const ids = list.map(x => x.id), before = []; let done = false;
+    await sheet('一分钟盘点', '<div id="ck"></div>', (d, close) => {
+      d.addEventListener('input', e => e.stopPropagation(), true);   // every answer is stored at once: nothing to lose
+      let busy = false; const box = $('#ck', d);
+      const draw = () => {
+        const i = before.length, x = itemOf(ids[i]);
+        box.innerHTML = `<p class="soft">${i ? '' : `有几件东西，${who()}不太确定了。`}第${i + 1}件，共${ids.length}件</p><div class="ck">${photo(x)}<h3>${esc(x.name)}</h3><p class="soft">${esc([boxOf(x.boxId)?.name, x.place].filter(Boolean).join('，'))}</p></div>
+          <div class="stack">${x.qty > 1 ? stepper('k-qty', '还有几份？', x.qty) : ''}<button class="solid big wide" data-a="have">还有</button><div class="two"><button class="big" data-a="low">快没了</button><button class="big" data-a="gone">没了</button></div>${i ? `<button class="wide" data-a="back">${icon('undo')}点错了，回上一件</button>` : ''}</div>`;
+        fillPhotos(box); bindStep(box);
+        $$('[data-a]', box).forEach(b => b.onclick = async () => {
+          if (busy) return; busy = true;
+          try {
+            if (b.dataset.a === 'back') { await commit(before[before.length - 1]); before.pop(); return draw(); }
+            const old = itemOf(x.id), n = copy(old), q = $('#k-qty', box), left = q ? intOf(q.value) : x.qty;
+            if (left == null) return toast('数量要填整数，最多9999。');
+            L.answer(n, left ? b.dataset.a : 'gone', left, L.today()); await commit(n); before.push(old);
+            if (before.length < ids.length) draw(); else { done = true; close(); }
+          } catch (e) { console.error(e); toast('没有保存成功，请再试一次。'); } finally { busy = false; }
+        });
+      };
+      draw();
+    });
+    if (before.length) render();
+    if (done) toast('盘点好了，数字又准了。');
+  }
+  async function popYear({ review: r }) {
+    const li = (t, b, s) => `<li><span class="soft">${t}</span><span><b>${b}</b>${s ? `<br><span class="soft">${s}</span>` : ''}</span></li>`;
+    await sheet(`${r.year}年，${who()}的总结`, `${talk(`<p>这一年，你家用完了<b>${r.total}份</b>东西，一共${r.kinds}种。${who()}都记着呢。</p>`)}<ul class="hist num year">${li('用得最多', r.top.map(a => `${esc(a.item.name)} ${a.n}份`).join('<br>'))}${r.longest ? li('最耐用', esc(r.longest.item.name), `一份能用${r.longest.days}天`) : ''}${r.drop ? li('降价最多', esc(r.drop.item.name), `${showDate(r.drop.date)}，比前一次便宜${Math.max(1, Math.round(r.drop.pct))}%`) : ''}</ul><p class="soft" style="margin:12px 0">想留着就截个图。这些只在你手机里。</p><button class="solid big wide" data-v="ok">新的一年，继续收着</button>`, pickOne);
+  }
+  // At most one a day, on the home page, and never on top of something the user is doing
+  async function popUp() {
+    if (!ready || running || moving || shareText || query || document.hidden || route()[0] !== 'home' || $('dialog[open]') || document.activeElement === $('#find')) return;
+    const p = L.nextPop(state.items, state.set, L.today()); if (!p) return;
+    running = true;
+    try { await remember(p.keys, { popDay: L.today(), ...(p.type === 'check' ? { checkDay: L.today() } : {}) }); await { year: popYear, soon: popSoon, check: popCheck }[p.type](p); }
+    catch (e) { console.error(e); } finally { running = false; setTimeout(openShare); }
+  }
+  const popLater = () => setTimeout(popUp, 900);
 
   /* ---------- boxes ---------- */
   const nameBox = (title, v) => sheet(title, `<form class="stack">${inp('b-name', '盒子的名字', v, 'maxlength="12" autocomplete="off" placeholder="比如：药箱"')}<p class="err" id="e-b" role="alert"></p><button class="solid big wide">好了</button></form>`,
@@ -505,12 +564,13 @@
   const canPutBack = x => taken.item === x && taken.steps.length > 0;
   async function reduce(id) {
     const x = itemOf(id), n = copy(x), was = L.reduce(n); if (!was) return;
+    was.checked = x.checked; if (!x.demo) n.checked = L.today();   // who corrects the count knows it
     await commit(n); taken = { item: n, steps: [...(canPutBack(x) ? taken.steps : []), was] };
     render(); refocus('reduce', 'putBack'); toast(`改成${n.qty}份了，不算用完。`);
   }
   async function putBack(id) {
     const x = itemOf(id); if (!canPutBack(x)) return;
-    const n = copy(x); L.undoReduce(n, taken.steps[taken.steps.length - 1]);
+    const n = copy(x); const was = taken.steps[taken.steps.length - 1]; L.undoReduce(n, was); if (was.checked) n.checked = was.checked; else delete n.checked;
     await commit(n); taken = { item: n, steps: taken.steps.slice(0, -1) };
     render(); refocus('putBack', 'reduce'); toast(`撤销了，还是${n.qty}份。`);
   }
@@ -588,7 +648,7 @@
     async add({ box }) {
       const a = await ask('收进来', '', [['hand', '自己填'], ['paste', '粘贴购物分享']]);
       if (a === 'hand') { const n = await itemForm(blank({ boxId: box || state.boxes[0]?.id || '' }), true); if (n) { render(); go('item-' + n.id); toast('收好了。'); } }
-      if (a === 'paste') { const p = await pasteSheet(); if (p) { const n = await linkForm(null, null, p); if (n) { render(); go('item-' + n.id); toast('存好了。'); } } }
+      if (a === 'paste') { const p = await pasteSheet(); if (p && await stillWant(p)) { const n = await linkForm(null, null, p); if (n) { render(); go('item-' + n.id); toast('存好了。'); } } }
     },
     async edit({ id }) { if (await itemForm(itemOf(id))) { render(); toast('改好了。'); } },
     async del({ id }) { const x = itemOf(id); if (!await ask(`删除“${x.name}”？`, '照片、链接和用完记录会一起删掉，不能恢复。', [['y', '删除'], ['', '取消']])) return; await DB.write(s => removeItems(s, [x])); forget([x]); history.replaceState(null, '', '#box-' + x.boxId); render(); toast('删掉了。'); },
@@ -597,7 +657,7 @@
     async restock({ id }) {
       const x = itemOf(id), r = await sheet('买回来了', `<form class="stack" novalidate>${stepper('r-qty', '买了几份', 1)}${priceRow('r-price', '价格（可不填）', '', lastCur())}<div class="two">${inp('r-buy', '购买日', L.today(), 'type="date"')}${inp('r-start', '开始使用日', x.qty ? x.startDate : L.today(), 'type="date"')}</div>${inp('r-exp', '新的到期日（可不填）', x.qty ? x.expDate : '', 'type="date"')}<p class="err" id="e-r" role="alert"></p><button class="solid big wide">放回盒子</button></form>`,
         (d, close) => { bindStep(d); $('form', d).onsubmit = e => { e.preventDefault(); const v = i => $('#' + i, d).value.trim(), qty = intOf(v('r-qty')), price = v('r-price') ? L.parsePrice(v('r-price')) : null; const bad = !qty ? '至少买一份吧。' : v('r-price') && price == null ? '价格要填数字，比如 39.9。' : ''; $('#e-r', d).textContent = bad; if (!bad) close({ qty, price, cur: v('r-price-cur'), buyDate: v('r-buy'), startDate: v('r-start'), expDate: v('r-exp') }); }; });
-      if (!r) return; const n = copy(x); L.empty(n); n.qty = Math.min(9999, n.qty + r.qty); if (r.price != null) Object.assign(n, { price: r.price, cur: r.cur }); Object.assign(n, { buyDate: r.buyDate, startDate: r.startDate, expDate: r.expDate, rebuy: '' }); await commitOwn(n); render(); toast(`放好了，现在有${n.qty}份。`);
+      if (!r) return; const n = copy(x); L.empty(n); n.qty = Math.min(9999, n.qty + r.qty); if (r.price != null) Object.assign(n, { price: r.price, cur: r.cur }); Object.assign(n, { buyDate: r.buyDate, startDate: r.startDate, expDate: r.expDate, rebuy: '', checked: L.today() }); await commitOwn(n); render(); toast(`放好了，现在有${n.qty}份。`);
     },
     async manual({ id }) {
       const x = itemOf(id), v = await sheet('大约哪天用完？', `<form class="stack">${inp('m-date', '日期', x.manualDate || L.addDays(L.today(), 30), 'type="date"')}<button class="solid big wide">记下</button>${x.manualDate ? '<button type="button" class="wide" id="m-no">不用提醒</button>' : ''}</form>`, (d, close) => { $('form', d).onsubmit = e => { e.preventDefault(); const t = $('#m-date', d).value; if (L.isDate(t)) close(t); }; const n = $('#m-no', d); if (n) n.onclick = () => close('none'); });
@@ -664,7 +724,7 @@
   async function openShare() {
     if (!ready || !shareText || running || moving || $('dialog[open]')) return;
     const t = shareText; shareText = ''; running = true;
-    try { const n = await linkForm(null, null, L.parseShare(t)); if (n) { render(); go('item-' + n.id); toast('存好了。'); } } finally { running = false; }
+    try { const p = L.parseShare(t), n = await stillWant(p) && await linkForm(null, null, p); if (n) { render(); go('item-' + n.id); toast('存好了。'); } } finally { running = false; }
   }
   window.appShare = t => { shareText = String(t); openShare(); };
   let allowing = false;   // sent to the system settings to allow notifications
@@ -675,7 +735,8 @@
   }
   window.appResume = () => {
     allowed();
-    if (ready && !$('dialog[open]') && document.activeElement !== $('#find')) render(); };
+    if (ready && !$('dialog[open]') && document.activeElement !== $('#find')) { render(); popLater(); }
+  };
   // The back key: closes a sheet, else goes up, else (false) leaves the app
   window.appBack = () => {
     const d = $$('dialog[open]').pop();
@@ -721,7 +782,7 @@
     try { await DB.open(); if (await load()) { await mend(); await claim(); } else await seed(); }
     catch (e) { console.error(e); view.innerHTML = `<div class="empty">${svg('peek_b')}<h2>这里存不了东西</h2><p>这个浏览器不让网页保存数据。请关掉无痕模式，或者换成 Chrome 打开。</p></div>`; return; }
     noteSince(); applyLook(); render(); downloads(); ready = true;
-    running = true; resumeDraft().catch(e => console.error(e)).finally(() => { running = false; openShare(); });
+    running = true; resumeDraft().catch(e => { console.error(e); }).then(asked => { running = false; openShare(); if (!asked) popLater(); });
     if ('serviceWorker' in navigator && !inFrame && !native && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   })();
 })();

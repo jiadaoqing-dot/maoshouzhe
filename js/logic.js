@@ -259,6 +259,68 @@
     const d = addDays(from, set.backup ? 30 : 7); return set.later > d ? set.later : d;
   }
 
+  /* ---------- windows that open by themselves ---------- */
+  // At most one a day, and only about the user's own things. seen: what was already said (key -> day)
+  // The item a shared product belongs to: own before example, then the longest name found in the title
+  const alike = (items, title) => items.filter(x => x.name && String(title).includes(x.name)).sort((a, b) => !!a.demo - !!b.demo || b.name.length - a.name.length)[0];
+  // About to buy what is still there? p: a parsed share, cur: the currency its price is in.
+  // extra: what this offer costs more (or less) than the same amount did at the last comparable price
+  function already(items, p, cur, now, seen = {}) {
+    const x = p && alike(items, p.name);
+    if (!x || x.demo || x.name.length < 2 || !(x.qty > 0) || x.rebuy === 'want' || seen['buy:' + x.id] === now) return null;
+    const out = predict(x)?.out || '', a = { item: x, out: out > now ? out : '', key: 'buy:' + x.id };
+    const rec = { total: p.total, amount: p.total == null || !p.amount ? null : parseAmount(p.amount), unit: p.unit, cur }, up = unitPrice(rec);
+    if (up) {
+      const old = x.links.flatMap(l => l.history).filter(h => currency(h.cur) === currency(cur) && unitPrice(h)?.kind === up.kind).reduce((m, h) => !m || h.date >= m.date ? h : m, null);
+      if (old) { const extra = up.value ? rec.total * (1 - unitPrice(old).value / up.value) : 0; a.price = { date: old.date, extra: Math.abs(extra) < .005 ? 0 : extra }; }
+    }
+    return a;
+  }
+  // Counts that may be wrong by now, the least certain first. Things nobody uses up are asked about less and less often:
+  // the wait grows with how long the count has been right.
+  function unsure(x, now) {
+    if (x.demo || !(x.qty > 0) || x.rebuy === 'want') return 0;
+    const born = x.created ? ymd(new Date(x.created)) : '', other = [x.buyDate, born, ...x.log.map(e => e.date)].filter(d => d && d <= now).sort().pop() || '';
+    const sure = x.checked > other ? x.checked : other, since = sure ? daysBetween(sure, now) : 30, p = predict(x);
+    if (p) { const late = daysBetween(p.next, now); return late >= 3 && since >= 14 ? 1000 + late : 0; }
+    const calm = !x.log.length && born && x.checked && x.checked >= other ? Math.min(365, daysBetween(born, x.checked)) : 0;
+    return since >= Math.max(30, calm) ? since : 0;
+  }
+  const stocktake = (items, now) => items.map(x => [unsure(x, now), x]).filter(p => p[0]).sort((a, b) => b[0] - a[0]).slice(0, 5).map(p => p[1]);
+  // "gone" is no finish: nobody knows the day, and a wrong one would spoil the pace
+  function answer(item, a, qty, now) {
+    item.checked = now; item.qty = a === 'gone' ? 0 : qty; if (a === 'low') item.rebuy = 'want'; empty(item);
+  }
+  // Going off within a week: said once, and once more on the last two days
+  function soon(items, now, lead, seen = {}) {
+    return items.filter(x => !x.demo && x.qty > 0 && x.expDate).map(x => ({ item: x, days: daysBetween(now, x.expDate) })).filter(a => a.days >= 0 && a.days <= Math.min(7, lead.exp))
+      .map(a => ({ ...a, key: `exp:${a.item.id}:${a.item.expDate}:${a.days < 2 ? 'last' : 'week'}` })).filter(a => !seen[a.key]).sort((a, b) => a.days - b.days).slice(0, 3);
+  }
+  // What the year's records show, or null when there are too few to say anything
+  function yearReview(items, year) {
+    const own = items.filter(x => !x.demo), inYear = d => d.slice(0, 4) === String(year), used = [], lasts = []; let total = 0, drop = null;
+    for (const x of own) {
+      const log = x.log.filter(e => inYear(e.date)), spans = log.filter(e => e.start).map(e => daysBetween(e.start, e.date)); total += log.length;
+      if (log.length) used.push({ item: x, n: log.length });
+      if (spans.length) lasts.push({ item: x, days: Math.round(spans.reduce((a, b) => a + b, 0) / spans.length) });
+      for (const l of x.links) l.history.forEach((h, i) => { const c = i && inYear(h.date) ? change(l.history[i - 1], h) : null; if (c && c.dir === 'down' && c.pct && (!drop || c.pct > drop.pct)) drop = { item: x, pct: c.pct, date: h.date }; });
+    }
+    if (total < 5) return null;
+    used.sort((a, b) => b.n - a.n); lasts.sort((a, b) => b.days - a.days);
+    return { year, total, kinds: used.length, top: used.slice(0, 3), longest: lasts[0] && lasts[0].days > 1 ? lasts[0] : null, drop };
+  }
+  // The one window for today, or null. The first look back is in January 2028, over 2027
+  function nextPop(items, set, now) {
+    if (set.popDay === now) return null;
+    const seen = set.seen || {}, year = Number(now.slice(0, 4)) - 1;
+    if (year >= 2027 && now.slice(5, 7) === '01' && !seen['year:' + year]) { const r = yearReview(items, year); if (r) return { type: 'year', review: r, keys: ['year:' + year] }; }
+    const s = soon(items, now, set, seen); if (s.length) return { type: 'soon', list: s, keys: s.map(a => a.key) };
+    if (!set.checkDay || daysBetween(set.checkDay, now) >= 14) { const c = stocktake(items, now); if (c.length) return { type: 'check', list: c, keys: [] }; }
+    return null;
+  }
+  // Remembers what was said; after 60 days it no longer matters
+  const saw = (seen, keys, now) => Object.fromEntries([...Object.entries(seen || {}).filter(([, d]) => daysBetween(d, now) < 60), ...keys.map(k => [k, now])]);
+
   // With nothing left, nothing is in use and no day to run out is left
   function empty(item) { if (!(item.qty > 0)) item.startDate = item.manualDate = ''; }
   function finish(item, date, id) {
@@ -320,7 +382,7 @@
       id: x.id, boxId: ids.has(x.boxId) ? x.boxId : '', name: str(x.name, 80) || '没名字的东西', photo: has.has(x.photo) ? x.photo : '',
       place: str(x.place), spec: str(x.spec), qty: Math.min(9999, Math.floor(num(x.qty, 1))), price: x.price == null ? null : num(x.price, null), cur: currency(x.cur),
       buyDate: date(x.buyDate), startDate: date(x.startDate), expDate: date(x.expDate), manualDate: date(x.manualDate),
-      rebuy: ['want', 'no'].includes(x.rebuy) ? x.rebuy : '', created: num(x.created, 0), demo: x.demo === true,
+      rebuy: ['want', 'no'].includes(x.rebuy) ? x.rebuy : '', created: num(x.created, 0), demo: x.demo === true, ...(date(x.checked) ? { checked: x.checked } : {}),
       log: arr(x.log).filter(e => e && isDate(e.date)).map((e, i) => {
         const was = e.was || {}, now = e.now || {};
         return { id: key(e.id) || 'u' + i, date: e.date, start: date(e.start), was: { startDate: date(was.startDate), rebuy: ['want', 'no'].includes(was.rebuy) ? was.rebuy : '', manualDate: date(was.manualDate) }, now: { startDate: date(now.startDate), manualDate: date(now.manualDate) } };
@@ -347,7 +409,7 @@
   const COPY = '（备份里的）';
   function merge(mine, b, uid) {
     const clean = readBackup(JSON.stringify({ app: 'home-stash', version: 1, boxes: mine.boxes, items: mine.items })).items.map((x, i) => ({ ...x, photo: mine.items[i].photo }));
-    const sig = x => JSON.stringify({ ...x, id: '', boxId: '', photo: '' });
+    const sig = ({ checked, ...x }) => JSON.stringify({ ...x, id: '', boxId: '', photo: '' });   // the day a count was confirmed is no difference
     const here = new Map(clean.map(x => [x.id, x])), sigs = new Set(clean.map(sig)), usedPhotos = new Set(clean.map(x => x.photo));
     const out = { boxes: [], items: [], photos: [], dropPhotos: [], both: 0 }, target = new Map(), data = new Map(b.photos.map(p => [p.id, p.data]));
     for (const x of b.items) {
@@ -370,7 +432,7 @@
     return out;
   }
 
-  const api = { today, isDate, addDays, daysBetween, UNITS, CURRENCIES, currency, currencyName, parseAmount, parsePrice, findAmount, unitPrice, latest, compare, change, trend, money, safeUrl, parseShare, usagePace, predict, alerts, reminders, search, shoppingList, backupDay, finish, empty, undoFinish, reduce, undoReduce, moveFinish, newestFirst, readBackup, backupVersion, merge };
+  const api = { today, isDate, addDays, daysBetween, UNITS, CURRENCIES, currency, currencyName, parseAmount, parsePrice, findAmount, unitPrice, latest, compare, change, trend, money, safeUrl, parseShare, usagePace, predict, alerts, reminders, search, shoppingList, backupDay, finish, empty, undoFinish, reduce, undoReduce, moveFinish, newestFirst, alike, already, unsure, stocktake, answer, soon, yearReview, nextPop, saw, readBackup, backupVersion, merge };
   root.Logic = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

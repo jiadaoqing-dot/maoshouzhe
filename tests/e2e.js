@@ -282,6 +282,49 @@ let fails = 0;
       await h.p.setInputFiles('#importFile', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(big) }); await h.has('导入这个备份？'); await h.btn('用备份替换'); await h.p.waitForTimeout(300); if (await h.p.locator('dialog[open] button', { hasText: /^替换$/ }).count()) await h.btn('替换');
       await h.p.waitForFunction(() => DB.all('boxes').then(a => a.length === 1 && a[0].name === '大盒')); assert(!await h.p.evaluate(() => DB.get('meta', 'draft')));
     }),
+    // Items of the user's own, then a fresh start of the app on a chosen day
+    ...[
+      ['window: about to buy what is still there', async (h, own) => {
+        await own([{ name: '洗衣液', qty: 2, manualDate: '2027-06-20', links: [{ id: 'l', platform: '', title: '', url: '', history: [{ date: '2027-04-02', total: 30, amount: 3, unit: '千克', cur: 'CNY' }] }] }], '2027-05-01T10:00:00');
+        const paste = async t => { await h.btn('收进来'); await h.btn('粘贴购物分享'); await h.p.fill('#p-text', t); await h.btn('拆开看看'); };
+        await paste('【淘宝】「蓝月亮洗衣液 3kg」 ¥36'); await h.has('等一下，家里还有'); assert.match(await h.txt('dialog .say'), /还有2份，大概能用到6月20日。\s+按上次（4月2日）的单价算，这次贵了¥6。/); await h.shot('v14-buy');
+        await h.btn('那先不买了'); await h.has('这次就不记了'); const mine = () => h.p.evaluate(() => DB.get('items', 'own0')); assert.equal((await mine()).links.length, 1);
+        await paste('「洗衣液 3kg」 ¥36'); await h.has('核对一下'); assert.equal(await h.p.locator('#l-item option:checked').innerText(), '洗衣液'); await h.btn('保存'); await h.has('存好了'); assert.equal((await mine()).links.length, 2);
+        await h.p.clock.setFixedTime('2027-05-02T10:00:00'); await h.go('home'); await h.p.waitForSelector('.bx'); await h.p.evaluate(() => appShare('「洗衣液 3kg」 ¥30')); await h.has('等一下，家里还有'); await h.btn('还是记下来'); await h.has('核对一下');
+      }],
+      ['window: stocktake', async (h, own) => {
+        await own([{ name: '抽纸', qty: 3, place: '吊柜' }, { name: '护照', qty: 1 }, { name: '电池', qty: 4, manualDate: '2027-04-01' }, { name: '新买的', created: +new Date('2027-04-28') }], '2027-05-01T10:00:00');
+        await h.has('一分钟盘点'); await h.has('第1件，共3件'); assert.equal(await h.txt('.ck h3'), '电池'); await h.shot('v14-check'); await h.btn('没了'); await h.has('第2件，共3件'); await h.shot('v14-check2');
+        const second = await h.txt('.ck h3'); await h.btn('点错了，回上一件'); await h.has('第1件，共3件'); let x = await h.item('电池'); assert.deepEqual([x.qty, x.manualDate, x.checked], [4, '2027-04-01', undefined]);
+        await h.tap('[data-step="-1"]'); await h.btn('还有'); await h.has('第2件，共3件'); x = await h.item('电池'); assert.deepEqual([x.qty, x.checked, x.log.length], [3, '2027-05-01', 0]);
+        await h.btn('快没了'); await h.has('第3件，共3件'); await h.tap('[data-a=gone]'); await h.has('盘点好了'); assert.equal((await h.item(second)).rebuy, 'want'); assert.equal((await h.item(second === '抽纸' ? '护照' : '抽纸')).qty, 0); await h.p.waitForFunction(() => !document.querySelector('dialog'));
+        await h.p.clock.setFixedTime('2027-05-10T10:00:00'); await h.p.reload(); await h.p.waitForSelector('.bx'); await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0);
+      }],
+      ['window: going off soon', async (h, own) => {
+        await own([{ name: '酸奶', boxId: 'demo-box1', expDate: '2027-05-04', photo: 'demo-p-milk' }, { name: '鸡蛋', boxId: 'demo-box1', expDate: '2027-05-07', photo: 'demo-p-can' }].map(x => ({ ...x, created: +new Date('2027-04-28') })), '2027-05-01T10:00:00');
+        await h.has('先吃我！'); assert.equal(await h.txt('.soon .hand'), '还剩3天'); await h.p.waitForFunction(() => [...document.querySelectorAll('.soon img')].every(i => i.naturalWidth)); await h.shot('v14-soon'); await h.btn('知道了'); await h.p.waitForFunction(() => !document.querySelector('dialog'));
+        for (const d of ['01', '02']) { await h.p.clock.setFixedTime(`2027-05-${d}T20:00:00`); await h.p.reload(); await h.p.waitForSelector('.bx'); await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0, d); }
+        await h.p.clock.setFixedTime('2027-05-03T08:00:00'); await h.p.reload(); await h.has('先吃我！'); assert.equal(await h.txt('.soon .hand'), '明天到期'); await h.p.locator('dialog .it').first().tap(); await h.p.waitForSelector('.act'); assert.equal(await h.txt('h1'), '酸奶'); assert.equal(await h.p.locator('dialog').count(), 0);
+        const before = await h.item('酸奶'); await h.btn('手动减少一份'); await h.has('不算用完'); assert.equal((await h.item('酸奶')).checked, '2027-05-03'); await h.btn('撤销刚才的减少'); await h.has('撤销了'); assert.deepEqual(await h.item('酸奶'), before);
+      }],
+      ['window: looking back at the year', async (h, own) => {
+        const log = (n, d) => Array.from({ length: n }, (_, i) => ({ id: 'u' + i, date: L.addDays('2027-01-20', i * d), start: L.addDays('2027-01-20', (i - 1) * d + 1), was: {}, now: {} }));
+        await own([{ name: '抽纸', log: log(14, 20), links: [{ id: 'l', platform: '', title: '', url: '', history: [{ date: '2027-05-01', total: 50, amount: null, unit: '', cur: 'CNY' }, { date: '2027-11-11', total: 35, amount: null, unit: '', cur: 'CNY' }] }] }, { name: '牙膏', log: log(6, 52) }, { name: '洗衣液', log: log(3, 110) }], '2028-01-02T10:00:00');
+        await h.has('2027年，猫的总结'); await h.has('用完了23份东西，一共3种'); await h.shot('v14-year'); await h.btn('新的一年'); await h.p.waitForFunction(() => !document.querySelector('dialog'));
+        await h.p.clock.setFixedTime('2028-01-20T10:00:00'); await h.p.reload(); await h.p.waitForTimeout(1500); assert.equal(await h.p.getByText('猫的总结').count(), 0);
+      }],
+      ['window: never over a draft, a search or another page, and none for examples', async (h, own) => {
+        await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0);
+        await own([{ name: '酸奶', expDate: '2027-05-04' }], '2027-05-01T10:00:00', '#set'); await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0);
+        await h.go('home'); await h.p.evaluate(() => DB.write(s => s.meta.put({ id: 'draft', item: 'x', isNew: true, fields: { name: '半截' } }))); await h.p.reload(); await h.has('“半截”还没存好'); await h.btn('不要了'); await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0);
+        await h.p.reload(); await h.p.waitForSelector('#find'); await h.p.fill('#find', '酸'); await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0);
+        await h.p.reload(); await h.has('我们快到期了');
+      }]
+    ].map(([name, fn]) => T(name, h => fn(h, async (xs, now, hash = '') => {
+      await h.p.clock.setFixedTime(now);
+      await h.p.evaluate(xs => { const o = window.makeDemo(Logic).items[7]; return DB.write(s => xs.forEach((x, i) => s.items.put({ ...JSON.parse(JSON.stringify(o)), id: 'own' + i, photo: '', place: '', spec: '', qty: 1, price: null, buyDate: '', startDate: '', expDate: '', manualDate: '', rebuy: '', log: [], links: [], demo: false, created: +new Date('2027-01-01'), ...x }))); }, xs);
+      if (hash) await h.go(hash.slice(1)); await h.p.reload(); await h.p.waitForSelector(hash ? '#low' : '.bx');
+    }))),
     T('back key', async h => { await h.tap('.bx'); await h.tap('.it'); await h.p.waitForSelector('.act'); await h.btn('返回'); await h.p.waitForSelector('.list'); await h.btn('返回'); await h.p.waitForSelector('.bx'); await h.go('item-demo-i1'); await h.p.reload(); await h.p.waitForSelector('.act'); await h.p.goBack(); await h.p.waitForSelector('.bx'); })
   ]);
   await T('works without a network', async h => {

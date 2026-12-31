@@ -42,7 +42,7 @@ function home(g) {
   const items = g.some(0, 6, i => {
     const id = 'i' + (i * 2 + g.int(0, 1));
     return { id, boxId: g.pick(boxes).id, name: g.pick(['米', '盐', '<b>皂</b>', '长'.repeat(80)]), photo: g.bool() ? 'p' + id : '', place: g.pick(['', '吊柜']), spec: '', qty: g.int(0, 9999), price: g.pick([null, g.int(0, 9999) / 100]), cur: g.pick(['CNY', 'JPY']),
-      buyDate: g.maybeDay(), startDate: g.maybeDay(), expDate: g.maybeDay(), manualDate: g.maybeDay(), rebuy: g.pick(['', 'want', 'no']), created: g.int(0, 1e9), demo: false, log: [], links: g.some(0, 2, i => link(g, i)) };
+      buyDate: g.maybeDay(), startDate: g.maybeDay(), expDate: g.maybeDay(), manualDate: g.maybeDay(), rebuy: g.pick(['', 'want', 'no']), created: g.int(0, 1e9), demo: false, ...(g.bool() ? { checked: g.day() } : {}), log: [], links: g.some(0, 2, i => link(g, i)) };
   });
   return { boxes, items, photos: items.filter(x => x.photo).map(x => ({ id: x.photo, data: PHOTO })) };
 }
@@ -57,6 +57,29 @@ always('merge: both sides complete, nothing twice, a second time adds nothing', 
   const core = x => JSON.stringify([x.qty, x.price, x.cur, x.expDate, x.links]), kept = new Set(r.items.map(core));
   for (const x of b.items) A.ok(kept.has(core(x)), 'lost from the backup: ' + x.id);
   A.equal(L.merge(r, file, uid).items.length, 0, 'second merge added items');
+});
+
+always('merge: only the day a count was confirmed differs: still the same item', 1000, g => [home(g), g.day()], ([a, day]) => {
+  const b = structuredClone(a); b.items.forEach((x, i) => { if (i % 2) delete x.checked; else x.checked = day; });
+  A.equal(L.merge(a, read(b), uid).items.length, 0);
+});
+
+// --- Windows that open by themselves ---
+always('shared product: said only for own stock, never compared across currencies or kinds', 5000, g => {
+  const x = { ...home(g).items[0] || {}, id: 'a', name: '皂角', qty: g.int(0, 3), demo: g.bool(), rebuy: g.pick(['', 'want', 'no']), log: [], links: g.some(0, 3, i => link(g, i)), startDate: '', buyDate: '', manualDate: g.maybeDay() };
+  return { x, p: { name: '云朵皂角 大块', total: g.pick([null, 0, g.int(1, 9999) / 100]), amount: g.pick(['', '24×110', '3']), unit: g.pick(Object.keys(L.UNITS)) }, cur: g.pick(Object.keys(L.CURRENCIES)), now: g.day() };
+}, ({ x, p, cur, now }) => {
+  const a = L.already([x], p, cur, now); A.equal(!!a, x.qty > 0 && !x.demo && x.rebuy !== 'want'); if (!a) return;
+  A.ok(!a.out || a.out > now); A.equal(L.already([x], p, cur, now, { [a.key]: now }), null);
+  const same = x.links.flatMap(l => l.history).filter(h => h.cur === cur && h.amount && h.unit && L.UNITS[h.unit].kind === L.UNITS[p.unit].kind);
+  A.equal(!!a.price, same.length > 0 && p.total != null && !!p.amount); if (a.price) A.ok(Number.isFinite(a.price.extra) && same.some(h => h.date === a.price.date));
+});
+always('one window a day; nothing about examples or things that are gone; an answer ends the question', 5000, g => [home(g).items.map(x => ({ ...x, demo: g.bool(), created: Date.parse(g.day()) })), g.day()], ([items, now]) => {
+  const set = { low: 7, exp: 14 }, p = L.nextPop(items, set, now); if (!p) return;
+  A.equal(L.nextPop(items, { ...set, popDay: now }, now), null); if (p.type === 'year') return;
+  const xs = p.type === 'soon' ? p.list.map(a => a.item) : p.list; for (const x of xs) A.ok(!x.demo && x.qty > 0);
+  if (p.type === 'soon') { for (const a of p.list) A.ok(a.days >= 0 && a.days <= 7); const n = L.nextPop(items, { ...set, seen: L.saw({}, p.keys, now) }, now); if (n && n.type === 'soon') A.ok(!n.keys.some(k => p.keys.includes(k))); }
+  else for (const x of xs) for (const how of ['have', 'low', 'gone']) { const y = structuredClone(x); L.answer(y, how, y.qty, now); A.equal(L.unsure(y, now), 0); A.equal(L.unsure(y, L.addDays(now, 13)), 0); A.deepEqual(y.log, x.log); }
 });
 
 // --- Counting and dates ---

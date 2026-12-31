@@ -207,3 +207,34 @@ test('limits: nothing left clears the dates, an undo stays below 10000', () => {
   const x = item({ qty: 0, startDate: '2026-12-01', manualDate: '2026-12-20' }); L.empty(x); eq([x.startDate, x.manualDate], ['', '']);
   const y = item({ qty: 9999, startDate: '2026-12-01', manualDate: '2026-12-20' }); L.empty(y); eq(y.manualDate, '2026-12-20'); L.finish(y, '2026-12-30', 'a'); y.qty = 9999; L.undoFinish(y); eq(y.qty, 9999);
 });
+// Windows that open by themselves
+const own = o => ({ id: 'a', name: '洗衣液', qty: 2, buyDate: '', startDate: '', expDate: '', manualDate: '', rebuy: '', log: [], links: [], created: new Date(2027, 0, 1).getTime(), demo: false, ...o });
+test('sharing what is still there: how much, how long, dearer or cheaper than last time', () => {
+  const x = own({ manualDate: '2027-04-03', links: [{ history: [{ date: '2027-01-05', total: 30, amount: 3, unit: '千克', cur: 'CNY' }, { date: '2027-02-05', total: 1200, amount: 3, unit: '千克', cur: 'JPY' }] }] });
+  const say = (t, o) => L.already([own({ id: 'b', name: '洗衣' }), { ...x, ...o }], L.parseShare(t), 'CNY', '2027-03-01');
+  let a = say('【淘宝】「蓝月亮洗衣液 3kg」 ¥36'); eq([a.item.id, a.out, a.price.date, Math.round(a.price.extra * 100)], ['a', '2027-04-03', '2027-01-05', 600]);
+  a = say('「洗衣液 6kg」 ¥48'); eq(Math.round(a.price.extra * 100), -1200);
+  eq(say('「洗衣液 3kg」 ¥30').price.extra, 0); eq(say('「洗衣液」 ¥30').price, undefined); eq(say('「洗衣液 2瓶」 ¥30').price, undefined);
+  eq(say('「洗衣液 3kg」', { manualDate: '2027-02-01' }).out, ''); eq(L.already([x], L.parseShare('牛奶 ¥5'), 'CNY', '2027-03-01'), null);
+  eq(L.already([{ ...x, name: '米' }], { name: '小米手机', total: 1 }, 'CNY', '2027-03-01'), null);
+});
+test('stocktake: asks after a month, about steady things less and less often, about overdue ones first', () => {
+  eq(L.unsure(own(), '2027-01-30'), 0); eq(L.unsure(own(), '2027-01-31'), 30);
+  const x = own(); L.answer(x, 'have', 2, '2027-03-01'); eq(L.unsure(x, '2027-04-10'), 0); eq(L.unsure(x, '2027-04-29'), 59);
+  const late = own({ id: 'l', manualDate: '2027-03-01' }); eq(L.unsure(late, '2027-03-03'), 0); eq(L.stocktake([own(), late, own({ demo: true })], '2027-03-04').map(y => y.id), ['l', 'a']);
+  L.answer(late, 'gone', 5, '2027-03-04'); eq([late.qty, late.manualDate, late.log.length, late.rebuy], [0, '', 0, '']); L.answer(x, 'low', 1, '2027-05-01'); eq([x.qty, x.rebuy], [1, 'want']);
+});
+test('going off: once in the last week, once more at the end, and the order of the windows', () => {
+  const x = own({ expDate: '2027-03-10' }), set = { exp: 14 }, on = (d, seen) => L.soon([x], d, set, seen).map(a => a.days);
+  eq(on('2027-03-02'), []); eq(on('2027-03-03'), [7]); const seen = L.saw({}, [L.soon([x], '2027-03-03', set)[0].key], '2027-03-03');
+  eq(on('2027-03-08', seen), []); eq(on('2027-03-09', seen), [1]); eq(on('2027-03-11'), []);
+  eq(L.nextPop([x], set, '2027-03-03').type, 'soon'); eq(L.nextPop([x], { ...set, seen }, '2027-03-05').type, 'check'); eq(L.nextPop([x], { ...set, seen, checkDay: '2027-03-01' }, '2027-03-05'), null);
+  eq(L.saw({ old: '2027-01-01', b: '2027-03-01' }, ['c'], '2027-03-05'), { b: '2027-03-01', c: '2027-03-05' });
+});
+test('looking back: from January 2028 on, once, with enough records', () => {
+  const log = y => [1, 3, 5, 7, 9].map((m, i) => ({ id: 'u' + i, date: `${y}-0${m}-11`, start: `${y}-0${m}-01` })), cur = 'CNY';
+  const xs = y => [own({ log: log(y), links: [{ history: [{ date: `${y}-02-01`, total: 40, cur }, { date: `${y}-03-01`, total: 30, cur }] }] }), own({ id: 'd', demo: true, log: log(y) })];
+  const r = L.nextPop(xs(2027), {}, '2028-01-01'); eq(r.type, 'year'); eq([r.review.total, r.review.kinds, r.review.longest.days, r.review.drop.pct], [5, 1, 10, 25]);
+  const type = (y, now, seen) => L.nextPop(xs(y), { exp: 14, checkDay: now, seen }, now)?.type;
+  eq(type(2027, '2028-01-31'), 'year'); eq(type(2027, '2028-02-01'), undefined); eq(type(2027, '2028-01-05', { 'year:2027': '2028-01-01' }), undefined); eq(type(2026, '2027-01-01'), undefined); eq(type(2028, '2029-01-02'), 'year'); eq(type(2026, '2028-01-02'), undefined);
+});
