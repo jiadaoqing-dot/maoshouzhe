@@ -38,11 +38,20 @@ public class MainActivity extends Activity {
             v.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
             return in.consumeSystemWindowInsets();
         });
-        root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         setContentView(root);
+        barIcons(getPreferences(0).getInt("color", 0xFFF6EEDC));
         if (b == null) take(getIntent());
         startWeb();
         Reminders.schedule(this);
+    }
+
+    /** Dark status and navigation icons on a light page, light ones on a dark page. */
+    @SuppressWarnings("deprecation")
+    void barIcons(int color) {
+        View v = getWindow().getDecorView();
+        int dark = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        v.setSystemUiVisibility(Color.luminance(color) > .4f ? v.getSystemUiVisibility() | dark : v.getSystemUiVisibility() & ~dark);
     }
 
     void startWeb() {
@@ -224,7 +233,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void testNotify() { Reminders.show(MainActivity.this, "通知是通的", "东西快用完或快过期时，会这样叫你。", "remind"); }
         @JavascriptInterface public void setLook(String color, String k) {
             if (!color.matches("#[0-9a-f]{6}") || !k.matches("[a-h]")) return;
-            runOnUiThread(() -> { cat = k; root.setBackgroundColor(Color.parseColor(color)); getPreferences(0).edit().putInt("color", Color.parseColor(color)).apply(); });
+            runOnUiThread(() -> { cat = k; int c = Color.parseColor(color); root.setBackgroundColor(c); barIcons(c); getPreferences(0).edit().putInt("color", c).apply(); });
         }
     }
 }

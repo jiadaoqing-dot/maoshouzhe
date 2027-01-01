@@ -4,10 +4,16 @@
   const view = $('#view'), dock = $('#dock');
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
-  const svg = (k, vb = '0 0 512 512', c = '') => `<svg class="${c}" viewBox="${vb}" aria-hidden="true">${ART[k]}</svg>`;
+  // The pixel look has its own square-dot copy of the drawings
+  const svg = (k, vb = '0 0 512 512', c = '') => `<svg class="${c}" viewBox="${vb}" aria-hidden="true">${state.set.theme === 'pixel' && window.PIXART[k] || ART[k]}</svg>`;
   const icon = n => svg('i_' + n, '0 0 512 512', 'i');
   const rule = () => `<svg class="rule" viewBox="0 0 1000 20" preserveAspectRatio="none" aria-hidden="true">${ART.rule}</svg>`;
-  const LOOKS = { cream: ['米白', '#f6eedc'], pink: ['浅粉', '#f9dcdc'], matcha: ['抹茶绿', '#d3dfb4'] };
+  // name, colour of the page (also of the system bars), and the small picture of it in the settings
+  const LOOKS = { cream: ['米白', '#f6eedc'], pink: ['浅粉', '#f9dcdc'], matcha: ['抹茶绿', '#d3dfb4'],
+    night: ['夜猫', '#121830', 'radial-gradient(circle at 70% 45%,#ffc65c 0 9px,#121830 10px)'],
+    journal: ['手账本', '#f7f2e6', 'linear-gradient(-30deg,#0000 42%,#e8a99a 42% 60%,#0000 60%),repeating-linear-gradient(90deg,#f7f2e6 0 9px,#d9d0bb 9px 10px)'],
+    pixel: ['像素小屋', '#bfe3d0', 'conic-gradient(#ff7a6b 25%,#bfe3d0 0 50%,#ff7a6b 0 75%,#bfe3d0 0) 0 0/20px 20px'],
+    clean: ['清爽白', '#f3f3f0', 'linear-gradient(90deg,#f3f3f0 64%,#1f5c49 64%)'] };
   const CATS = { b: '叼瓶猫', a: '纸箱猫', c: '罐装猫', d: '打勾猫', e: '饭团', f: '荷包蛋', g: '吐司', h: '草莓' };
   const isCat = () => 'abcd'.includes(state.set.cat), who = () => isCat() ? '猫' : CATS[state.set.cat];
   const state = { boxes: [], items: [], set: { id: 'settings', theme: 'cream', cat: 'b', low: 7, exp: 14, cur: 'CNY' } };
@@ -172,13 +178,13 @@
   const opts = (list, v) => list.map(n => `<option value="${n}" ${n === v ? 'selected' : ''}>提前${n}天</option>`).join('');
   function pageSet() {
     const s = state.set, withCur = (l, v) => l.includes(v) ? l : [...l, v].sort((a, b) => a - b);
-    view.innerHTML = `<h1>设置</h1>${rule()}<h2 style="margin-bottom:10px">颜色</h2><div class="looks">${Object.entries(LOOKS).map(([k, v]) => `<button data-act="look" data-v="${k}" aria-pressed="${k === s.theme}"><i style="background:${v[1]}"></i>${v[0]}</button>`).join('')}</div>
+    view.innerHTML = `<h1>设置</h1>${rule()}<h2 style="margin-bottom:10px">外观</h2><div class="looks">${Object.entries(LOOKS).map(([k, v]) => `<button data-act="look" data-v="${k}" aria-pressed="${k === s.theme}"><i style="background:${v[2] || v[1]}"></i>${v[0]}</button>`).join('')}</div>
       ${rule()}<h2 style="margin-bottom:10px">管家</h2><div class="cats">${Object.entries(CATS).map(([k, n]) => `<button data-act="cat" data-v="${k}" aria-pressed="${k === s.cat}">${svg('big_' + k, '-10 -10 532 532')}${n}</button>`).join('')}</div>
       ${rule()}<h2 style="margin-bottom:10px">提醒</h2><div class="two"><label>快用完<select id="low">${opts(withCur([3, 7, 14, 30], s.low), s.low)}</select></label><label>快过期<select id="exp">${opts(withCur([3, 7, 14, 30, 60], s.exp), s.exp)}</select></label></div>
       ${native ? `<div class="stack" style="margin-top:12px">${notifyOn() ? `<label>每天几点提醒<select id="hour">${[7, 8, 9, 12, 18, 20, 21].map(n => `<option value="${n}" ${n === native.notifyHour() ? 'selected' : ''}>${n}点左右</option>`).join('')}</select></label><button class="wide" data-act="notifyTest">${icon('bell')}发一条试试</button><button class="wide" data-act="notifyOff">关掉手机通知</button>` : `<button class="wide solid" data-act="notifyOn">${icon('bell')}打开手机通知</button><p class="soft">不打开 app 也能收到提醒，一天最多一条。</p>`}</div>` : ''}
       ${rule()}<h2 style="margin-bottom:10px">备份</h2><p class="soft" style="margin-bottom:12px">${native ? '东西和照片只存在这台手机里。卸载或换手机前，先导出一份。' : onHome ? '东西和照片只存在这台手机里。删掉桌面图标、清除网站数据或换手机前，先导出一份。' : '东西和照片只存在这台设备的浏览器里。清除浏览数据或换手机前，先导出一份。'}</p><div class="stack"><button class="wide" data-act="export">${icon('down')}导出备份（含照片）</button><span class="btn wide file">${icon('up')}导入备份<input type="file" id="importFile" aria-label="选择备份文件"></span></div><p class="soft" style="margin-top:10px">${s.backup ? `上次导出：${showDate(s.backup)}` : '还没有导出过。'}</p>
       ${state.items.some(x => x.demo) || state.boxes.some(b => b.demo) ? `${rule()}<button class="wide" data-act="clearDemo">${icon('trash')}清空示例</button>` : ''}
-      <p class="soft" style="margin-top:26px">没有账号，没有广告，没有统计。${who()}也不会说出去。<br>标题字体：小赖字体（SIL OFL 1.1）</p>`;
+      <p class="soft" style="margin-top:26px">没有账号，没有广告，没有统计。${who()}也不会说出去。<br>标题字体：小赖字体；像素字体：缝合像素字体（均为 SIL OFL 1.1）</p>`;
   }
 
   /* ---------- routing ---------- */
@@ -208,6 +214,7 @@
 
   function applyLook() {
     const r = document.documentElement; r.dataset.look = state.set.theme;
+    try { localStorage.setItem('look', state.set.theme); } catch { /* only saves a flash of cream at the next start */ }
     $('meta[name=theme-color]').content = LOOKS[state.set.theme][1];
     if (native) { native.setLook(LOOKS[state.set.theme][1], state.set.cat); return; }   // the APK has no web icons
     $('link[rel=icon]').href = $('link[rel=apple-touch-icon]').href = `icons/${state.set.cat}-192.png`;

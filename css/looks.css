@@ -1,0 +1,183 @@
+/* The four looks that change more than the colour. The three colour looks are in app.css. */
+@font-face{font-family:px;src:url(../fonts/pixel.woff2) format("woff2");font-display:swap}
+
+/* ---------- 夜猫 ---------- */
+:root[data-look=night]{--bg:#121830;--paper:#222b4d;--ink:#f4ecd8;--soft:#a9b0cc;--inside:#3b4775;--good:#8fe0a8;--warn:#ff9a8a;color-scheme:dark}
+:root[data-look=night] body{background:radial-gradient(1.5px 1.5px at 20px 30px,#fff9 98%,#0000),radial-gradient(1px 1px at 90px 120px,#fff7 98%,#0000),radial-gradient(1.2px 1.2px at 150px 60px,#ffe9a8aa 98%,#0000),#121830;background-size:170px 190px,130px 170px,210px 230px}
+:root[data-look=night] button,:root[data-look=night] .btn,:root[data-look=night] .card,:root[data-look=night] .say,:root[data-look=night] .tip,:root[data-look=night] .demo{border:1.5px solid #465284;border-radius:18px;box-shadow:0 6px 18px #0004}
+:root[data-look=night] .say::after{border:solid #465284;border-width:1.5px 1.5px 0 0}
+:root[data-look=night] .bare,:root[data-look=night] .bx,:root[data-look=night] .new,:root[data-look=night] .hero .cat{border:0;box-shadow:none;background:none}
+:root[data-look=night] .solid,:root[data-look=night] nav .add,:root[data-look=night] .tag.on,:root[data-look=night] nav .tab em{background:#ffc65c;color:#20180a;border-color:#ffc65c}
+:root[data-look=night] .solid svg{fill:#20180a}
+:root[data-look=night] .hero .cat{position:relative;isolation:isolate}
+:root[data-look=night] .hero .cat::before{content:"";position:absolute;inset:6px;border-radius:50%;background:radial-gradient(#ffd98a55,#ffd98a22 55%,#0000 72%);z-index:-1}
+:root[data-look=night] .hero h1{color:#ffd47c}
+:root[data-look=night] .bx svg{filter:drop-shadow(0 8px 10px #0007)}
+:root[data-look=night] .bx .lb .soft{color:#c3c9e4}
+:root[data-look=night] .new span{border:2px dashed #59659a;border-radius:18px}
+:root[data-look=night] .ph{border:0;background:#f4ecd8;color:#222b4d}
+:root[data-look=night] nav{background:#1a2140;border-top:1px solid #39437a}
+:root[data-look=night] nav .tab{border:0;box-shadow:none}
+:root[data-look=night] nav .tab[aria-current]{background:#2c3763;border:0}
+:root[data-look=night] .tag{border-width:1.5px;border-color:#7d89bd}
+
+/* ---------- 手账本 ---------- */
+:root[data-look=journal]{--bg:#f7f2e6;--paper:#fffefb;--ink:#3d342c;--soft:#847769;--warn:#b04a35;--good:#4f7048}
+:root[data-look=journal] body{font-family:"Songti SC","Noto Serif CJK SC","Source Han Serif SC",serif;font-weight:500;background:linear-gradient(#c9bfa833 1px,#0000 1px) 0 0/22px 22px,linear-gradient(90deg,#c9bfa833 1px,#0000 1px) 0 0/22px 22px,#f7f2e6}
+:root[data-look=journal] h1,:root[data-look=journal] h2,:root[data-look=journal] h3,:root[data-look=journal] .hand,:root[data-look=journal] .big,:root[data-look=journal] nav .add,:root[data-look=journal] .new span{font-family:"Songti SC","Noto Serif CJK SC","Source Han Serif SC",serif!important;font-weight:700!important}
+:root[data-look=journal] button,:root[data-look=journal] .btn,:root[data-look=journal] .card,:root[data-look=journal] .say,:root[data-look=journal] .tip{border:1px solid #d8ceba;border-radius:4px;box-shadow:1px 3px 8px #6b5a3a22}
+:root[data-look=journal] .say{border-radius:3px;background:#fdf0b8;border:0;transform:rotate(-1.2deg)}
+:root[data-look=journal] .say::after{display:none}
+:root[data-look=journal] .bare,:root[data-look=journal] .bx,:root[data-look=journal] .new,:root[data-look=journal] .hero .cat{border:0;box-shadow:none;background:none}
+:root[data-look=journal] .solid,:root[data-look=journal] nav .add,:root[data-look=journal] .tag.on,:root[data-look=journal] nav .tab em{background:#b5634a;color:#fffaf2;border-color:#b5634a}
+:root[data-look=journal] .solid svg,:root[data-look=journal] nav .add svg{fill:#fffaf2}
+:root[data-look=journal] .hero h1{font-size:40px;letter-spacing:.08em}
+:root[data-look=journal] .demo{position:relative}
+:root[data-look=journal] .boxes{gap:22px 16px;margin-top:6px}
+:root[data-look=journal] .bx{aspect-ratio:1/1.16;background:#fffefb;box-shadow:1px 5px 12px #6b5a3a30;transform:rotate(-2deg)}
+:root[data-look=journal] .bx:nth-child(even){transform:rotate(1.8deg)}
+:root[data-look=journal] .bx>svg{display:none}
+:root[data-look=journal] .bx::before,:root[data-look=journal] .card.it::before,:root[data-look=journal] .pic::before{content:"";position:absolute;z-index:2;top:-9px;left:50%;width:74px;height:20px;margin-left:-37px;transform:rotate(-3deg);background:repeating-linear-gradient(45deg,#e8a99aaa 0 6px,#f3c6baaa 6px 12px)}
+:root[data-look=journal] .bx:nth-child(3n+2)::before{background:repeating-linear-gradient(45deg,#a9bf95aa 0 6px,#c3d4b0aa 6px 12px);transform:rotate(4deg)}
+:root[data-look=journal] .bx:nth-child(3n+3)::before{background:repeating-linear-gradient(45deg,#9db7c9aa 0 6px,#bdd0dcaa 6px 12px)}
+:root[data-look=journal] .bx .in{inset:10px 10px 34% 10px;background:#eee6d4}
+:root[data-look=journal] .bx .in .ph{position:absolute!important;width:46%!important;border:3px solid #fff!important;box-shadow:0 2px 6px #0003;bottom:14%!important}
+:root[data-look=journal] .bx .in .ph:nth-child(1){left:3%!important}
+:root[data-look=journal] .bx .in .ph:nth-child(2){left:27%!important;bottom:22%!important}
+:root[data-look=journal] .bx .in .ph:nth-child(3){left:51%!important}
+:root[data-look=journal] .bx .lb{height:30%;bottom:1%}
+:root[data-look=journal] .bx .lb .hand{font-size:20px}
+:root[data-look=journal] .bx .lb .soft{margin:0;font-size:13px}
+:root[data-look=journal] .new{aspect-ratio:1/1.16;display:grid;align-content:stretch;padding:0}
+:root[data-look=journal] .new span{width:100%;aspect-ratio:auto;height:100%;border:2px dashed #b9ab8f;border-radius:4px}
+:root[data-look=journal] .ph{border:1px solid #e3dac8;border-radius:2px;padding:4px}
+:root[data-look=journal] .ph img{border-radius:0}
+:root[data-look=journal] .card.it{position:relative}
+:root[data-look=journal] .pic{position:relative;overflow:visible;padding:10px 10px 22px;transform:rotate(-1deg)}
+:root[data-look=journal] .info>div{border-bottom:1px dashed #bfb199;padding-bottom:4px}
+:root[data-look=journal] nav{background:#fffefb;border-top:1px solid #d8ceba}
+:root[data-look=journal] nav .tab{border:0;box-shadow:none}
+:root[data-look=journal] nav .tab[aria-current]{background:#f1e7d0;border:0}
+:root[data-look=journal] .tag{border-width:1px;border-radius:2px}
+:root[data-look=journal] .demo.tip,:root[data-look=journal] .tip{border:1.5px dashed #b9ab8f;background:#fffefbcc;box-shadow:none}
+
+/* ---------- 像素小屋 ---------- */
+:root[data-look=pixel]{--bg:#bfe3d0;--paper:#fff8e1;--ink:#2b2140;--soft:#655a7c;--warn:#c0304a;--good:#1f7a4d}
+:root[data-look=pixel] *{font-family:px,system-ui,sans-serif!important;font-weight:400!important}
+:root[data-look=pixel] body{font-size:18px;background:conic-gradient(#b4ddc8 25%,#bfe3d0 0 50%,#b4ddc8 0 75%,#bfe3d0 0) 0 0/24px 24px}
+:root[data-look=pixel] .soft{font-size:16px}
+:root[data-look=pixel] .tag{font-size:15px!important}
+:root[data-look=pixel] button,:root[data-look=pixel] .btn,:root[data-look=pixel] .card,:root[data-look=pixel] .say,:root[data-look=pixel] .tip,:root[data-look=pixel] .tag{border:3px solid var(--ink)!important;border-radius:0!important;box-shadow:4px 4px 0 var(--ink)}
+:root[data-look=pixel] .tag{box-shadow:none;border-width:2px!important}
+:root[data-look=pixel] .bare,:root[data-look=pixel] .bx,:root[data-look=pixel] .new,:root[data-look=pixel] .hero .cat{border:0!important;box-shadow:none;background:none}
+:root[data-look=pixel] .say::after{border:solid var(--ink);border-width:3px 3px 0 0;right:-10px;transform:rotate(45deg)}
+:root[data-look=pixel] .solid,:root[data-look=pixel] nav .add,:root[data-look=pixel] .tag.on,:root[data-look=pixel] nav .tab em{background:#ff7a6b;color:var(--ink);border-radius:0}
+:root[data-look=pixel] .ttl .bare .i{width:26px}
+:root[data-look=pixel] .hero h1{font-size:48px;color:#fff8e1;text-shadow:3px 3px 0 var(--ink),-2px -2px 0 var(--ink),2px -2px 0 var(--ink),-2px 2px 0 var(--ink)}
+:root[data-look=pixel] .rule{visibility:hidden;height:4px;margin:10px 0}
+:root[data-look=pixel] .hero{margin-bottom:16px}
+:root[data-look=pixel] .boxes{gap:18px;margin-top:4px}
+:root[data-look=pixel] .bx{aspect-ratio:1/1.08;background:#d99a5b!important;border:4px solid var(--ink)!important;box-shadow:5px 5px 0 var(--ink),inset 0 0 0 4px #f0bd7d}
+:root[data-look=pixel] .bx>svg{display:none}
+:root[data-look=pixel] .bx .in{inset:10px 10px 42% 10px;background:#6b4330;box-shadow:inset 0 5px 0 #4a2c1f}
+:root[data-look=pixel] .bx .in .ph{position:absolute!important;width:34%!important;bottom:6%!important;transform:none!important;border-width:3px!important}
+:root[data-look=pixel] .bx .in .ph:nth-child(1){left:3%!important}
+:root[data-look=pixel] .bx .in .ph:nth-child(2){left:33%!important}
+:root[data-look=pixel] .bx .in .ph:nth-child(3){left:63%!important}
+:root[data-look=pixel] .bx .lb{left:14px;right:14px;bottom:9px;height:33%;align-content:center;row-gap:0;line-height:1}
+:root[data-look=pixel] .bx .lb .tag{padding:0 4px}
+:root[data-look=pixel] .bx .lb{background:#fff8e1;border:3px solid var(--ink)}
+:root[data-look=pixel] .bx .lb .hand{font-size:20px;line-height:1.1}
+:root[data-look=pixel] .bx .lb .soft{margin:0;font-size:14px}
+:root[data-look=pixel] .new{aspect-ratio:1/1.08;align-content:stretch;padding:0}
+:root[data-look=pixel] .new span{width:100%;height:100%;aspect-ratio:auto;border:4px dashed var(--ink);border-radius:0}
+:root[data-look=pixel] .ph{border:3px solid var(--ink);border-radius:0;padding:2px;background:#fff}
+:root[data-look=pixel] .ph img{border-radius:0}
+:root[data-look=pixel] nav{background:#fff8e1;border-top:4px solid var(--ink);gap:10px}
+:root[data-look=pixel] nav .tab{border:0!important;box-shadow:none}
+:root[data-look=pixel] nav .tab[aria-current]{background:#bfe3d0;border:3px solid var(--ink)!important}
+:root[data-look=pixel] .info>div:not(.left){background:#fff8e1;border:3px solid var(--ink);padding:6px 10px}
+
+/* ---------- 清爽白 ---------- */
+:root[data-look=clean]{--bg:#f3f3f0;--paper:#fff;--ink:#1d211f;--soft:#7b827e;--warn:#c4452d;--good:#24735a}
+:root[data-look=clean] body{background:#f3f3f0}
+:root[data-look=clean] h1,:root[data-look=clean] h2,:root[data-look=clean] h3,:root[data-look=clean] .hand,:root[data-look=clean] .big,:root[data-look=clean] nav .add,:root[data-look=clean] .new span{font-family:system-ui,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif!important;font-weight:700!important}
+:root[data-look=clean] h1{letter-spacing:-.01em}
+:root[data-look=clean] button,:root[data-look=clean] .btn,:root[data-look=clean] .card,:root[data-look=clean] .say,:root[data-look=clean] .tip{border:0;border-radius:16px;box-shadow:0 1px 2px #1d211f10,0 6px 20px #1d211f0d}
+:root[data-look=clean] .say{color:var(--soft);font-size:14.5px}
+:root[data-look=clean] .say::after{border:0}
+:root[data-look=clean] .bare,:root[data-look=clean] .bx,:root[data-look=clean] .new,:root[data-look=clean] .hero .cat{box-shadow:none;background:none}
+:root[data-look=clean] .solid,:root[data-look=clean] nav .add,:root[data-look=clean] .tag.on,:root[data-look=clean] nav .tab em{background:#1f5c49;color:#fff;font-weight:700}
+:root[data-look=clean] .solid svg,:root[data-look=clean] nav .add svg{fill:#fff}
+:root[data-look=clean] .hero{grid-template-columns:1fr 104px}
+:root[data-look=clean] .hero .cat svg{width:104px;height:104px}
+:root[data-look=clean] .hero h1{font-size:34px}
+:root[data-look=clean] .rule{visibility:hidden;height:4px;margin:10px 0}
+:root[data-look=clean] .hero{margin-bottom:12px}
+:root[data-look=clean] .boxes{grid-template-columns:1fr;gap:12px;margin-top:0}
+:root[data-look=clean] .bx{aspect-ratio:auto;height:104px;background:#fff;border-radius:18px;box-shadow:0 1px 2px #1d211f10,0 6px 20px #1d211f0d}
+:root[data-look=clean] .bx>svg{display:none}
+:root[data-look=clean] .bx .in{inset:0 14px 0 auto;width:172px;overflow:visible}
+:root[data-look=clean] .bx .in .ph{position:absolute!important;width:66px!important;height:66px;aspect-ratio:1;top:19px;bottom:auto!important;transform:none!important;border:3px solid #fff!important;border-radius:16px;padding:0;box-shadow:0 2px 8px #0002}
+:root[data-look=clean] .bx .in .ph:nth-child(1){left:106px!important}
+:root[data-look=clean] .bx .in .ph:nth-child(2){left:62px!important}
+:root[data-look=clean] .bx .in .ph:nth-child(3){left:18px!important}
+:root[data-look=clean] .bx .lb{left:20px;right:190px;top:0;bottom:0;height:auto;justify-items:start;text-align:left}
+:root[data-look=clean] .bx .lb .hand{font-size:20px}
+:root[data-look=clean] .new{aspect-ratio:auto;padding:0}
+:root[data-look=clean] .new span{width:100%;aspect-ratio:auto;height:60px;grid-auto-flow:column;justify-content:center;border:1.5px dashed #b9c0bb;border-radius:18px;font-size:16px!important;color:var(--soft)}
+:root[data-look=clean] .ph{border:0;border-radius:14px;padding:0;background:#f0f1ee}
+:root[data-look=clean] .ph img{border-radius:12px}
+:root[data-look=clean] .pic{transform:none;padding:0;border-radius:24px}
+:root[data-look=clean] .pic img{border-radius:24px}
+:root[data-look=clean] .info{background:#fff;border-radius:20px;padding:16px 18px}
+:root[data-look=clean] .tag{border:0;background:#e9ece9;border-radius:99px;padding:3px 10px}
+:root[data-look=clean] .tip{border:0;background:#e6efea;box-shadow:none}
+:root[data-look=clean] nav{background:#fff;border:0;box-shadow:0 -4px 20px #1d211f10}
+:root[data-look=clean] nav .tab{box-shadow:none;color:var(--soft)}
+:root[data-look=clean] nav .tab svg{fill:currentColor}
+:root[data-look=clean] nav .tab[aria-current]{border:0;background:none;color:#1f5c49}
+
+/* ---------- what the rules for all buttons above would otherwise undo ---------- */
+:root[data-look=night] #f-prev,:root[data-look=journal] #f-prev,:root[data-look=pixel] #f-prev,:root[data-look=clean] #f-prev{border:0!important;box-shadow:none;background:none}
+:root[data-look=night] .info .left button:disabled,:root[data-look=journal] .info .left button:disabled,:root[data-look=clean] .info .left button:disabled{border:2px dashed var(--soft);box-shadow:none}
+:root[data-look=pixel] .info .left button:disabled{border-style:dashed!important;box-shadow:none}
+:root[data-look=night] .lk.best{border:3px solid #ffc65c}
+:root[data-look=journal] .lk.best{border:3px solid #b5634a}
+:root[data-look=pixel] .lk.best{border-width:6px!important}
+:root[data-look=clean] .lk.best{border:2.5px solid #1f5c49}
+
+/* night: everything that is white or "ink" elsewhere */
+:root[data-look=night]{--field:#18203e}
+:root[data-look=night] .full,:root[data-look=night] .how,:root[data-look=night] .yes{background:#0a0d1a;color:#f4ecd8}
+:root[data-look=night] .yes .solid{background:#ffc65c;color:#20180a}
+:root[data-look=night] .frame{border-color:#f4ecd8}
+:root[data-look=night] dialog::backdrop{background:#000a}
+:root[data-look=night] .hist li{border-color:#f4ecd833}
+:root[data-look=night] .hist li:first-child{border:0}
+
+:root[data-look=clean] dialog,:root[data-look=journal] dialog{border-color:#d8d8d2}
+:root[data-look=clean] dialog.full,:root[data-look=journal] dialog.full{border:0}
+:root[data-look=clean] dialog .foot,:root[data-look=journal] dialog .foot{border-top:1px solid #d8d8d2}
+:root[data-look=clean] input:not([type=file]),:root[data-look=clean] select,:root[data-look=clean] textarea{border:1px solid #d5d9d6;border-radius:12px}
+:root[data-look=journal] input:not([type=file]),:root[data-look=journal] select,:root[data-look=journal] textarea{border:1px solid #cfc4ad;border-radius:3px}
+:root[data-look=night] input:not([type=file]),:root[data-look=night] select,:root[data-look=night] textarea{border:1.5px solid #59659a}
+:root[data-look=pixel] input:not([type=file]),:root[data-look=pixel] select,:root[data-look=pixel] textarea{border:3px solid var(--ink);border-radius:0}
+:root[data-look=pixel] dialog:not(.full):not(.stage){border:4px solid var(--ink);border-radius:0}
+:root[data-look=pixel] dialog.full{border:0}
+:root[data-look=pixel] #toast{border-radius:0}
+
+/* boxes that are cards here: one line for the name, and the cat of an empty box stays inside */
+:root[data-look=journal] .bx .lb .hand,:root[data-look=pixel] .bx .lb .hand{-webkit-line-clamp:1;word-break:break-all}
+:root[data-look=journal] .bx .in,:root[data-look=pixel] .bx .in{overflow:hidden}
+:root[data-look=clean] .bx .lb .hand{-webkit-line-clamp:2;line-height:1.25}
+:root[data-look=clean] .bx .in .peek{left:auto;right:10px;bottom:12px;width:104px}
+:root[data-look=clean] .bx.soon{height:auto;aspect-ratio:400/300}
+:root[data-look=journal] .bx.soon,:root[data-look=pixel] .bx.soon{transform:none}
+:root[data-look=clean] .bx.soon .in{inset:0 0 38% 0;width:auto}
+:root[data-look=clean] .bx.soon .in .ph{top:30px}
+:root[data-look=clean] .bx.soon .in[data-n] .ph:nth-child(1){left:24px!important}
+:root[data-look=clean] .bx.soon .in[data-n] .ph:nth-child(2){left:92px!important}
+:root[data-look=clean] .bx.soon .in[data-n] .ph:nth-child(3){left:160px!important}
+:root[data-look=clean] .bx.soon .in[data-n="1"] .ph{left:calc(50% - 33px)!important}
+:root[data-look=clean] .bx.soon .lb{left:0;right:0;top:auto;height:38%;justify-items:center;text-align:center}
