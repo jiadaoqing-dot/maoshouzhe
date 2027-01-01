@@ -84,7 +84,7 @@
 :root[data-look=pixel] .bx .in .ph:nth-child(1){left:3%!important}
 :root[data-look=pixel] .bx .in .ph:nth-child(2){left:33%!important}
 :root[data-look=pixel] .bx .in .ph:nth-child(3){left:63%!important}
-:root[data-look=pixel] .bx .lb{left:14px;right:14px;bottom:9px;height:33%;align-content:center;row-gap:0;line-height:1}
+:root[data-look=pixel] .bx .lb{left:14px;right:14px;bottom:9px;height:33%;align-content:center;row-gap:2px;line-height:1}
 :root[data-look=pixel] .bx .lb .tag{padding:0 4px}
 :root[data-look=pixel] .bx .lb{background:#fff8e1;border:3px solid var(--ink)}
 :root[data-look=pixel] .bx .lb .hand{font-size:20px;line-height:1.1}
@@ -181,3 +181,13 @@
 :root[data-look=clean] .bx.soon .in[data-n] .ph:nth-child(3){left:160px!important}
 :root[data-look=clean] .bx.soon .in[data-n="1"] .ph{left:calc(50% - 33px)!important}
 :root[data-look=clean] .bx.soon .lb{left:0;right:0;top:auto;height:38%;justify-items:center;text-align:center}
+/* narrow phones: these cards get a little taller so the name and the count below it both fit */
+:root[data-look=journal] .bx .lb .soft,:root[data-look=pixel] .bx .lb .soft{white-space:nowrap}
+@media(max-width:359px){
+:root[data-look=journal] .bx:not(.soon),:root[data-look=journal] .new{aspect-ratio:1/1.24}
+:root[data-look=journal] .bx:not(.soon) .lb{height:32%}
+:root[data-look=pixel] .bx:not(.soon),:root[data-look=pixel] .new{aspect-ratio:1/1.24}
+:root[data-look=pixel] .bx:not(.soon) .lb{left:10px;right:10px;height:36%}
+:root[data-look=pixel] .bx:not(.soon) .lb .hand{font-size:18px}
+:root[data-look=pixel] .bx .lb .tag{padding:0 2px;border-width:1px!important}
+}
