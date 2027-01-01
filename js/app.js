@@ -14,8 +14,8 @@
     journal: ['手账本', '#f7f2e6', 'linear-gradient(-30deg,#0000 42%,#e8a99a 42% 60%,#0000 60%),repeating-linear-gradient(90deg,#f7f2e6 0 9px,#d9d0bb 9px 10px)'],
     pixel: ['像素小屋', '#bfe3d0', ''],   // '': its picture is in app.css
     clean: ['清爽白', '#f3f3f0', ''] };
-  const CATS = { b: '叼瓶猫', a: '纸箱猫', c: '罐装猫', d: '打勾猫', e: '饭团', f: '荷包蛋', g: '吐司', h: '草莓' };
-  const isCat = () => 'abcd'.includes(state.set.cat), who = () => isCat() ? '猫' : CATS[state.set.cat];
+  const CATS = { b: '叼瓶猫', a: '纸箱猫', c: '罐装猫', d: '打勾猫', i: '橘猫', j: '布偶猫', k: '暹罗猫', l: '缅因猫', e: '饭团', f: '荷包蛋', g: '吐司', h: '草莓' };
+  const isCat = () => 'abcdijkl'.includes(state.set.cat), who = () => isCat() ? '猫' : CATS[state.set.cat];
   const state = { boxes: [], items: [], set: { id: 'settings', theme: 'cream', cat: 'b', low: 7, exp: 14, cur: 'CNY' } };
   const copy = o => JSON.parse(JSON.stringify(o));
   const native = window.MaoNative;   // only inside the Android app
@@ -117,6 +117,10 @@
     a: ['盒子归你，箱子归我。', '又买？……我是说，买得好。', '这个箱子尺寸不错。'],
     c: ['我不胖，是罐子小。', '密封保存，保质期很长。', '别拧盖子，谢谢。'],
     d: ['今天的事都办完了，尾巴为证。', '一切尽在掌握，喵。', '勾一下，心情就好。'],
+    i: ['我不胖，我是橘色的。', '猫罐头放哪一格？我随便问问。', '收完这件就开饭，对吧？'],
+    j: ['抱我可以，先把东西收好。', '毛有点多，盒子里分你一半。', '不着急，慢慢收，我趴会儿。'],
+    k: ['我说两句啊，我再说两句。', '你怎么才来？我有好多话要讲。', '这件收哪儿？那件呢？还有那件呢？'],
+    l: ['个子大，搬东西不费劲。', '大箱子交给我，小箱子也给我。', '冬天快来抱我，很暖和。'],
     e: ['捏得紧紧的，东西一件也不会掉。', '海苔是我的口袋。', '吃饱了才有力气收东西。'],
     f: ['今天也是圆圆满满的一天。', '我负责发光，你负责收好。', '别翻面，我会害羞。'],
     g: ['刚出炉，精神很好！', '早餐吃了吗？家里还有面包吗？', '黄油借你，记得还。'],
@@ -598,7 +602,7 @@
   async function carry(x) {
     const d = document.createElement('dialog'); d.className = 'stage';
     const c = state.set.cat, vb = '0 0 640 470', w = innerWidth;
-    d.innerHTML = `<div class="in"><h2>${esc(x.name)}，收走了</h2><svg class="floor" viewBox="0 0 1000 20" preserveAspectRatio="none">${ART.rule}</svg><div class="prop">${photo(x)}</div><div class="walk">${svg('walk0_' + c, vb)}${svg('walk1_' + c, vb)}<div class="prop" style="left:54px;top:115px" hidden>${photo(x)}</div>${svg(isCat() ? 'fangs' : 'hold', vb, 'fang')}</div></div>`;
+    d.innerHTML = `<div class="in"><h2>${esc(x.name)}，收走了</h2><svg class="floor" viewBox="0 0 1000 20" preserveAspectRatio="none">${ART.rule}</svg><div class="prop">${photo(x)}</div><div class="walk">${svg('walk0_' + c, vb)}${svg('walk1_' + c, vb)}<div class="prop" style="left:54px;top:115px" hidden>${photo(x)}</div>${svg(!isCat() ? 'hold' : 'ijkl'.includes(c) ? 'fangs2' : 'fangs', vb, 'fang')}</div></div>`;
     $$('.prop .ph', d).forEach(p => { p.style.width = p.style.height = '100%'; });
     document.body.append(d); fillPhotos(d); d.showModal();
     let skip; const skipped = new Promise(r => { skip = r; }); d.addEventListener('click', skip); d.addEventListener('close', skip);

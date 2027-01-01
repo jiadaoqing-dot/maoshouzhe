@@ -3,7 +3,7 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
 const root = path.join(__dirname, '../..');
 global.window = {}; require(path.join(root, 'js/art.js'));
 // size of the drawing and of one dot, both in the drawing's own units
-const kinds = [[/^big_/, 512, 512, 11], [/^peek_/, 512, 512, 9], [/^i_/, 512, 512, 24], [/^(walk[01]_|fangs$|hold$)/, 640, 470, 9]];
+const kinds = [[/^big_/, 512, 512, 11], [/^peek_/, 512, 512, 9], [/^i_/, 512, 512, 24], [/^(walk[01]_|fangs2?$|hold$)/, 640, 470, 9]];
 (async () => {
   const b = await chromium.launch(), p = await b.newPage(), out = {};
   for (const [key, art] of Object.entries(window.ART)) {
@@ -12,15 +12,19 @@ const kinds = [[/^big_/, 512, 512, 11], [/^peek_/, 512, 512, 9], [/^i_/, 512, 51
     out[key] = await p.evaluate(async ([art, w, h, dot]) => {
       const N = 4, cols = Math.ceil(w / dot), rows = Math.ceil(h / dot);
       const mark = { 'var(--ink)': '#000000', 'var(--paper)': '#ff0000', 'var(--inside)': '#00ff00', currentColor: '#0000ff' };
-      const body = art.replace(/fill="(var\(--\w+\)|currentColor)"/g, (m, c) => `fill="${mark[c]}"`);
+      // cats with a coat bring their own colours: each dot takes the nearest of them
+      const own = [...new Set((art.match(/#[0-9a-f]{6}/g) || []).filter(c => c !== '#2b211d'))], rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+      const body = art.replaceAll('#2b211d', 'var(--ink)').replace(/fill="(var\(--\w+\)|currentColor)"/g, (m, c) => `fill="${mark[c]}"`);
       const im = new Image(); im.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cols * dot} ${rows * dot}" width="${cols * N}" height="${rows * N}">${body}</svg>`); await im.decode();
       const c = document.createElement('canvas'); c.width = cols * N; c.height = rows * N; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
-      const d = g.getImageData(0, 0, c.width, c.height).data, names = Object.keys(mark), paths = {};
+      const d = g.getImageData(0, 0, c.width, c.height).data, names = [...Object.keys(mark), ...own], all4 = [...Object.values(mark), ...own].map(rgb), dark = names.indexOf('#2b211c'), paths = {};
+      const near = o => { let k = 0, best = 1e9; all4.forEach((c, i) => { const e = (c[0] - d[o]) ** 2 + (c[1] - d[o + 1]) ** 2 + (c[2] - d[o + 2]) ** 2; if (e < best) { best = e; k = i; } }); return k; };
       const kindAt = (x, y) => {
-        const n = [0, 0, 0, 0]; let all = 0;
-        for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = ((y * N + j) * c.width + x * N + i) * 4; if (d[o + 3] < 128) continue; all++; n[d[o] > 127 ? 1 : d[o + 1] > 127 ? 2 : d[o + 2] > 127 ? 3 : 0]++; }
+        const n = names.map(() => 0); let all = 0;
+        for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = ((y * N + j) * c.width + x * N + i) * 4; if (d[o + 3] < 128) continue; all++; n[own.length ? near(o) : d[o] > 127 ? 1 : d[o + 1] > 127 ? 2 : d[o + 2] > 127 ? 3 : 0]++; }
         if (all < N * N * .4) return -1;
         if (n[0] >= all * .35) return 0;   // thin lines must not get lost
+        if (dark > 0 && n[dark] >= all * .35) return dark;
         return n.indexOf(Math.max(...n));
       };
       for (let y = 0; y < rows; y++) for (let x = 0; x < cols;) {
