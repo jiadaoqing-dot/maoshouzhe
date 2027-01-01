@@ -12,7 +12,7 @@
   const LOOKS = { cream: ['米白', '#f6eedc'], pink: ['浅粉', '#f9dcdc'], matcha: ['抹茶绿', '#d3dfb4'],
     night: ['夜猫', '#121830', 'radial-gradient(circle at 70% 45%,#ffc65c 0 9px,#121830 10px)'],
     journal: ['手账本', '#f7f2e6', 'linear-gradient(-30deg,#0000 42%,#e8a99a 42% 60%,#0000 60%),repeating-linear-gradient(90deg,#f7f2e6 0 9px,#d9d0bb 9px 10px)'],
-    pixel: ['像素小屋', '#bfe3d0', 'conic-gradient(#ff7a6b 25%,#bfe3d0 0 50%,#ff7a6b 0 75%,#bfe3d0 0) 0 0/20px 20px'],
+    pixel: ['像素小屋', '#bfe3d0', 'conic-gradient(#000 25%,#fff 0 50%,#000 0 75%,#fff 0) 0 0/20px 20px'],
     clean: ['清爽白', '#f3f3f0', 'linear-gradient(90deg,#f3f3f0 64%,#1f5c49 64%)'] };
   const CATS = { b: '叼瓶猫', a: '纸箱猫', c: '罐装猫', d: '打勾猫', e: '饭团', f: '荷包蛋', g: '吐司', h: '草莓' };
   const isCat = () => 'abcd'.includes(state.set.cat), who = () => isCat() ? '猫' : CATS[state.set.cat];
