@@ -375,6 +375,12 @@ let fails = 0;
           .map(e => { const a = lum(rgb(getComputedStyle(e).color)), b = lum(behind(e)); return [(Math.max(a, b) + .05) / (Math.min(a, b) + .05), e.textContent.trim().slice(0, 12)]; }).filter(x => x[0] < 3);
       }); assert.equal(bad.length, 0, 'hard to read: ' + where + ' ' + JSON.stringify(bad)); };
       await h.go('set'); await h.tap(`[data-act=look][data-v=${look}]`); await h.p.waitForSelector(`html[data-look=${look}] [data-v=${look}][aria-pressed=true]`); await fits('set'); await readable('set');
+      // every choice shows something: a colour, or a picture that really loads
+      assert.deepEqual(await h.p.evaluate(() => Promise.all([...document.querySelectorAll('.looks button')].map(async b => {
+        const s = getComputedStyle(b.querySelector('i')), url = s.backgroundImage.match(/^url\("(.*)"\)$/);
+        if (url) { const im = new Image(); im.src = url[1]; return im.decode().then(() => '', () => b.dataset.v); }
+        return s.backgroundImage === 'none' && s.backgroundColor === 'rgba(0, 0, 0, 0)' ? b.dataset.v : '';
+      })).then(a => a.filter(Boolean))), []);
       await h.p.reload(); await h.p.waitForSelector(`html[data-look=${look}] #low`); await h.go('home'); await h.p.waitForSelector('.bx'); await fits('home'); await readable('home');
       assert(await reach('.bx'), 'box'); assert(await reach('nav .add'), 'add'); assert(await reach('.ttl [data-act=find]'), 'search');
       assert.equal(await h.p.locator('path[shape-rendering=crispEdges]').count() > 0, look === 'pixel');
