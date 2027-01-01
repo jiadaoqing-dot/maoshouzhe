@@ -267,9 +267,23 @@
   // Draws the next screen with a movement from css/ios.css, where the browser can
   function glide(how, draw) {
     if (!how || !document.startViewTransition || still() || $('dialog[open]')) return draw();
-    const c = document.documentElement.classList, t = document.startViewTransition(draw); c.add(how);
-    t.ready.catch(() => {}); t.finished.catch(() => {}).then(() => c.remove(how));
+    const c = document.documentElement.classList, t = document.startViewTransition(draw); c.remove('push', 'pop', 'melt'); c.add(how);
+    sliding = { t, since: 0 }; const mine = sliding;
+    t.ready.then(() => { mine.since = performance.now(); }).catch(() => {}); t.finished.catch(() => {}).then(() => { if (sliding === mine) { c.remove(how); sliding = null; } });
   }
+  // While pages move, the browser shows pictures of them on top, and those swallow every tap. So a finger ends the movement at once, and what it
+  // pressed is pressed here. The first 0.12 seconds do not count: the new page is not to be seen yet, it is the second tap of a double tap.
+  let sliding = null, caught = null, pressed = false;
+  document.addEventListener('pointerdown', e => {
+    pressed = false; caught = null; if (!sliding || !e.isPrimary || e.button) return;
+    if (sliding.since && performance.now() - sliding.since > 120) { caught = { x: e.clientX, y: e.clientY, t: e.timeStamp }; sliding.t.skipTransition(); }
+  }, true);
+  document.addEventListener('pointercancel', () => { caught = null; }, true);
+  document.addEventListener('pointerup', e => {
+    const c = caught; caught = null; if (!c || e.timeStamp - c.t > 700 || Math.hypot(e.clientX - c.x, e.clientY - c.y) > 12) return;
+    const at = document.elementFromPoint(e.clientX, e.clientY), b = at && at.closest('button,a[href]'); if (b && !b.disabled) { b.click(); pressed = true; }
+  }, true);
+  document.addEventListener('click', e => { if (pressed && e.isTrusted) { pressed = false; e.preventDefault(); e.stopPropagation(); } }, true);   // the browser's own click for the same finger, where there is one
   let step = '';   // push or pop: set by a tap. Going back with a swipe already moves by itself
   addEventListener('hashchange', () => { moving = false; $$('dialog[open]:not(.stage)').forEach(d => d.close()); const how = look() === 'native' ? step : ''; step = ''; glide(how, render); setTimeout(openShare); });
   let day = L.today();
