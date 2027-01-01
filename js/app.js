@@ -12,8 +12,8 @@
   const LOOKS = { cream: ['米白', '#f6eedc'], pink: ['浅粉', '#f9dcdc'], matcha: ['抹茶绿', '#d3dfb4'],
     night: ['夜猫', '#121830', 'radial-gradient(circle at 70% 45%,#ffc65c 0 9px,#121830 10px)'],
     journal: ['手账本', '#f7f2e6', 'linear-gradient(-30deg,#0000 42%,#e8a99a 42% 60%,#0000 60%),repeating-linear-gradient(90deg,#f7f2e6 0 9px,#d9d0bb 9px 10px)'],
-    pixel: ['像素小屋', '#bfe3d0', 'conic-gradient(#000 25%,#fff 0 50%,#000 0 75%,#fff 0) 0 0/20px 20px'],
-    clean: ['清爽白', '#f3f3f0', 'linear-gradient(90deg,#f3f3f0 64%,#1f5c49 64%)'] };
+    pixel: ['像素小屋', '#bfe3d0', ''],   // '': its picture is in app.css
+    clean: ['清爽白', '#f3f3f0', ''] };
   const CATS = { b: '叼瓶猫', a: '纸箱猫', c: '罐装猫', d: '打勾猫', e: '饭团', f: '荷包蛋', g: '吐司', h: '草莓' };
   const isCat = () => 'abcd'.includes(state.set.cat), who = () => isCat() ? '猫' : CATS[state.set.cat];
   const state = { boxes: [], items: [], set: { id: 'settings', theme: 'cream', cat: 'b', low: 7, exp: 14, cur: 'CNY' } };
@@ -178,7 +178,7 @@
   const opts = (list, v) => list.map(n => `<option value="${n}" ${n === v ? 'selected' : ''}>提前${n}天</option>`).join('');
   function pageSet() {
     const s = state.set, withCur = (l, v) => l.includes(v) ? l : [...l, v].sort((a, b) => a - b);
-    view.innerHTML = `<h1>设置</h1>${rule()}<h2 style="margin-bottom:10px">外观</h2><div class="looks">${Object.entries(LOOKS).map(([k, v]) => `<button data-act="look" data-v="${k}" aria-pressed="${k === s.theme}"><i style="background:${v[2] || v[1]}"></i>${v[0]}</button>`).join('')}</div>
+    view.innerHTML = `<h1>设置</h1>${rule()}<h2 style="margin-bottom:10px">外观</h2><div class="looks">${Object.entries(LOOKS).map(([k, v]) => `<button data-act="look" data-v="${k}" aria-pressed="${k === s.theme}"><i${v[2] === '' ? '' : ` style="background:${v[2] || v[1]}"`}></i>${v[0]}</button>`).join('')}</div>
       ${rule()}<h2 style="margin-bottom:10px">管家</h2><div class="cats">${Object.entries(CATS).map(([k, n]) => `<button data-act="cat" data-v="${k}" aria-pressed="${k === s.cat}">${svg('big_' + k, '-10 -10 532 532')}${n}</button>`).join('')}</div>
       ${rule()}<h2 style="margin-bottom:10px">提醒</h2><div class="two"><label>快用完<select id="low">${opts(withCur([3, 7, 14, 30], s.low), s.low)}</select></label><label>快过期<select id="exp">${opts(withCur([3, 7, 14, 30, 60], s.exp), s.exp)}</select></label></div>
       ${native ? `<div class="stack" style="margin-top:12px">${notifyOn() ? `<label>每天几点提醒<select id="hour">${[7, 8, 9, 12, 18, 20, 21].map(n => `<option value="${n}" ${n === native.notifyHour() ? 'selected' : ''}>${n}点左右</option>`).join('')}</select></label><button class="wide" data-act="notifyTest">${icon('bell')}发一条试试</button><button class="wide" data-act="notifyOff">关掉手机通知</button>` : `<button class="wide solid" data-act="notifyOn">${icon('bell')}打开手机通知</button><p class="soft">不打开 app 也能收到提醒，一天最多一条。</p>`}</div>` : ''}
