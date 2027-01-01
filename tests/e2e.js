@@ -9,7 +9,10 @@ let fails = 0;
 (async () => {
   await new Promise(r => srv.listen(0, r)); const base = `http://localhost:${srv.address().port}/`;
   const b = await chromium.launch();
+  // All at once is too much for a small machine: pages then take longer to open than the tests wait
+  let free = 14; const line = [];
   const T = async (name, fn, o = {}) => {
+    if (free) free--; else await new Promise(r => line.push(r));
     const c = await b.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, locale: 'zh-CN', acceptDownloads: true, reducedMotion: 'reduce', serviceWorkers: 'block', ...o });
     const p = await c.newPage(), errs = [], ext = []; p.setDefaultTimeout(8000);
     p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text())); p.on('request', r => { if (!/^(http:\/\/localhost|blob:|data:)/.test(r.url())) ext.push(r.url()); });
@@ -26,7 +29,7 @@ let fails = 0;
     };
     try { await p.goto(base); await p.waitForSelector('.bx'); if (name === 'boxes') await h.shot('home'); await fn(h); assert.deepStrictEqual(errs, []); assert.deepStrictEqual(ext, []); console.log('ok  ', name); }
     catch (e) { fails++; console.log('FAIL', name, '\n    ', e.message.split('\n').slice(0, 9).join('\n     '), errs); if (out) await p.screenshot({ path: `${out}/fail-${name.replace(/[^\w ,-]/g, '')}.png` }).catch(() => {}); }
-    await c.close();
+    await c.close(); if (line.length) line.shift()(); else free++;
   };
   await Promise.all([
     T('boxes', async h => {
@@ -122,7 +125,9 @@ let fails = 0;
     }, { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' }),
     ...['iPhone', 'Android'].map(os => T(`${os}: sheets slide, ${os === 'iPhone' ? 'and are pulled down to close' : 'and are not pulled down'}`, async h => {
       const iphone = os === 'iPhone', cdp = await h.c.newCDPSession(h.p), open = () => h.p.locator('dialog').count();
-      const moving = () => h.p.evaluate(() => document.querySelector('dialog').getAnimations().map(a => a.animationName || 'closing'));
+      // movements are written down as they start: on a slow machine they are over before the test can look
+      await h.p.evaluate(() => { window.MOVES = []; document.addEventListener('animationstart', e => { if (e.target.matches('dialog') && !e.pseudoElement) MOVES.push(e.animationName); }, true); const f = Element.prototype.animate; Element.prototype.animate = function (...a) { if (this.matches('dialog')) MOVES.push('closing'); return f.apply(this, a); }; });
+      const moved = n => h.p.waitForFunction(n => MOVES.join() === n, n);
       const settle = () => h.p.waitForFunction(() => [...document.querySelectorAll('dialog')].every(d => !d.getAnimations().length));
       // a real finger on the title of the top sheet
       const pull = async dy => {
@@ -133,11 +138,11 @@ let fails = 0;
         await h.p.waitForTimeout(200); await touch('touchMove', y + dy + 1); await touch('touchEnd');
       };
       assert.equal(await h.p.evaluate(() => document.documentElement.classList.contains('ios')), iphone);
-      await h.btn('收进来'); assert.deepEqual(await moving(), ['sheet-up']); await settle(); await h.shot('sheet-' + os);
+      await h.btn('收进来'); await moved('sheet-up'); await settle(); await h.shot('sheet-' + os);
       await pull(25); await settle(); assert.equal(await open(), 1);   // a nudge: stays, and back where it was
       assert.equal(await h.p.evaluate(() => getComputedStyle(document.querySelector('dialog')).transform), 'none');
       await pull(220);
-      if (!iphone) { await h.p.waitForTimeout(400); assert.equal(await open(), 1); await h.btn('关闭'); assert.deepEqual(await moving(), ['closing']); }
+      if (!iphone) { await h.p.waitForTimeout(400); assert.equal(await open(), 1); await h.btn('关闭'); await moved('sheet-up,closing'); }
       await h.p.waitForFunction(() => !document.querySelector('dialog'));
       // something typed: pulling down asks first
       await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '毛巾');
@@ -147,8 +152,53 @@ let fails = 0;
       await h.btn('收好'); await h.has('收好了'); assert((await h.item('毛巾')));
     }, { reducedMotion: 'no-preference', ...(os === 'iPhone' && { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' }) })),
     T('less motion: sheets appear and go without sliding', async h => {
-      await h.btn('收进来'); assert.equal(await h.p.evaluate(() => document.querySelector('dialog').getAnimations().length), 0); await h.btn('关闭'); assert.equal(await h.p.locator('dialog').count(), 0);
+      await h.btn('收进来'); assert.equal(await h.p.evaluate(() => document.querySelector('dialog').getAnimations().length), 0); await h.p.evaluate(() => { const f = Element.prototype.animate; window.MOVES = 0; Element.prototype.animate = function (...a) { MOVES++; return f.apply(this, a); }; }); await h.btn('关闭'); await h.p.waitForFunction(() => !document.querySelector('dialog')); assert.equal(await h.p.evaluate(() => MOVES), 0);
     }),
+    // The hidden look. A real finger on the button: a tap made by the test would be too short
+    ...['light', 'dark'].map(colorScheme => T(`hidden iPhone look, ${colorScheme}: hold, once a word, all pages, back`, async h => {
+      const cdp = await h.c.newCDPSession(h.p), look = () => h.p.evaluate(() => document.documentElement.dataset.look), set = () => h.p.evaluate(() => DB.get('meta', 'settings'));
+      const press = async (s, ms, move = 0) => { const b = await h.p.locator(s).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); if (move) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - move }] }); await h.p.waitForTimeout(ms); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+      // held until the look changes, which takes two seconds
+      const flip = async () => { const b = await h.p.locator(gear).boundingBox(), was = await look(); await h.p.evaluate(() => document.addEventListener('pointerdown', () => { const t = performance.now(); new MutationObserver((_, o) => { window.TOOK = performance.now() - t; o.disconnect(); }).observe(document.documentElement, { attributeFilter: ['data-look'] }); }, { once: true, capture: true }));
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] }); await h.p.waitForFunction(w => document.documentElement.dataset.look !== w, was); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); const t = await h.p.evaluate(() => TOOK); assert(t >= 1950, 'after ' + t); };
+      const gear = '#dock [data-go=set]', word = '这都能发现吗？', said = () => h.p.evaluate(() => window.SAID.filter(t => t[0] === '这都能发现吗？').map(t => t[1]));
+      // every word that is shown, and for how long
+      const listen = () => h.p.evaluate(() => { window.SAID = []; let at; new MutationObserver(() => { const t = document.querySelector('#toast'), on = t.classList.contains('on'); if (on && !at) at = performance.now(); if (!on && at) { SAID.push([t.textContent, performance.now() - at]); at = 0; } }).observe(document.querySelector('#toast'), { attributes: true }); });
+      const fits = async r => assert.deepEqual(await h.p.evaluate(() => { const w = innerWidth, o = []; if (document.scrollingElement.scrollWidth > w) o.push('scroll'); for (const e of document.querySelectorAll('button,a,input,select')) { const r = e.getBoundingClientRect(); if (!r.width || e.type === 'file') continue; if (r.left < 0 || r.right > w + .5 || e.closest('#dock') && r.right > w - 10) o.push('out ' + e.textContent); if (r.height < 43.9 || r.width < 43.9) o.push('small ' + e.textContent + r.height); } return o; }), [], r);
+      await listen(); await press(gear, 2300, 60); assert.equal(await look(), 'cream');   // the finger slid off
+      await h.go('set'); assert(!(await h.txt('main')).includes('原生')); await h.go('home'); await h.p.waitForSelector('.bx');
+      await flip(); await h.p.waitForSelector('html[data-look=native] .tile'); assert.equal(await h.p.evaluate(() => location.hash), '#home');   // letting go opens nothing
+      await h.p.waitForFunction(() => SAID.length); const [ms] = await said(); assert(ms > 900 && ms < 2600, 'shown for ' + ms); await h.until(() => DB.get('meta', 'settings').then(s => s.ios && s.met));
+      assert.equal((await set()).theme, 'cream'); assert.equal(await h.p.evaluate(() => getComputedStyle(document.body).backgroundColor), colorScheme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(242, 242, 247)'); await h.shot('native-home-' + colorScheme);
+      // what the buttons do is the same as in the other looks
+      await h.tap(gear); await h.p.waitForSelector('#low'); await fits('set'); const text = await h.txt('main'); assert(!text.includes('原生')); await h.tap('[data-act=looks]'); assert.equal(await h.p.locator('dialog .looks button').count(), 7); assert(!(await h.txt('dialog')).includes('原生')); await h.btn('关闭');
+      await h.p.selectOption('#low', '14'); await h.until(() => DB.get('meta', 'settings').then(s => s.low === 14)); await h.tap('[data-act=cats]'); await h.btn('草莓'); await h.p.waitForFunction(() => document.querySelector('[data-act=cats]').textContent.includes('草莓')); await h.shot('native-set-' + colorScheme);
+      const [d] = await Promise.all([h.p.waitForEvent('download'), h.btn('导出备份')]); assert.equal(L.readBackup(fs.readFileSync(await d.path(), 'utf8')).settings.theme, 'cream');
+      await h.go('remind'); await h.has('牛奶'); await fits('remind'); await h.go('box-demo-box1'); await h.p.waitForSelector('.it'); await fits('box'); await h.p.locator('.it', { hasText: '牛奶' }).tap(); await h.p.waitForSelector('.act'); await fits('item'); await h.shot('native-item-' + colorScheme);
+      assert.equal((await h.txt('main')).match(/3天后/g).length, 1); const before = await h.item('牛奶'); assert(await h.p.locator('[data-act=putBack]').isDisabled());
+      await h.tap('[data-act=reduce]'); await h.p.waitForFunction(() => document.querySelector('.left .v').textContent === '1'); await h.tap('[data-act=putBack]'); await h.p.waitForFunction(() => document.querySelector('.left .v').textContent === '2'); assert.deepEqual(await h.item('牛奶'), before);
+      await h.btn('用完了'); await h.has('要回购吗'); await h.btn('点错了，撤销'); await h.until(() => DB.get('items', 'demo-i5').then(x => x.qty === 2)); await h.p.waitForFunction(() => !document.querySelector('dialog'));
+      await h.btn('编辑或删除'); await h.p.getByRole('button', { name: '编辑', exact: true }).tap(); await h.p.fill('#f-name', '鲜奶'); await h.btn('保存'); await h.has('改好了'); assert.equal(await h.txt('h1'), '鲜奶');
+      await h.btn('编辑或删除'); await h.p.locator('dialog button[data-v=del]').tap(); await h.p.locator('dialog button[data-v=y]').tap(); await h.p.waitForSelector('.it'); assert.equal(await h.item('鲜奶'), undefined);
+      await h.go('home'); await h.p.waitForSelector('.tile'); await fits('home'); await h.btn('找东西'); await h.p.fill('#find', '电池'); await h.has('找到1件'); await h.btn('关闭搜索'); await h.p.waitForSelector('.stats');
+      await h.btn('新盒子'); await h.p.fill('#b-name', '一个名字特别长的盒子'); await h.btn('好了'); await h.p.waitForFunction(() => document.querySelectorAll('.tile').length === 5); await fits('long name');
+      // kept after closing; there and back again without a word
+      await h.p.reload(); await h.p.waitForSelector('html[data-look=native] .tile'); await listen();
+      await flip(); await h.p.waitForSelector('html[data-look=cream] .bx'); await flip(); await h.p.waitForSelector('html[data-look=native] .tile'); await h.p.waitForTimeout(300); assert.deepEqual(await h.p.evaluate(() => [SAID.length, document.querySelector('#toast').classList.contains('on')]), [0, false]);
+      await h.go('set'); await h.tap('[data-act=looks]'); await h.btn('浅粉'); await h.p.waitForSelector('html[data-look=pink] .looks'); const s = await set(); assert.deepEqual([s.ios, s.theme], [false, 'pink']);
+    }, { colorScheme, viewport: { width: colorScheme === 'dark' ? 320 : 390, height: 780 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' })),
+    T('hidden iPhone look: nothing on Android', async h => {
+      const cdp = await h.c.newCDPSession(h.p), b = await h.p.locator('#dock [data-go=set]').boundingBox();
+      await h.p.evaluate(async () => { const s = await DB.get('meta', 'settings'); await DB.write(t => t.meta.put({ ...s, ios: true })); }); await h.p.reload(); await h.p.waitForSelector('.bx');   // not even when it is stored
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + 20, y: b.y + 20 }] }); await h.p.waitForTimeout(2300); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); assert.equal(await h.p.evaluate(() => document.documentElement.dataset.look), 'cream'); assert.equal(await h.p.locator('.tile').count(), 0);
+    }),
+    T('hidden iPhone look: pages slide, and the app goes on working', async h => {
+      await h.p.evaluate(async () => { const s = await DB.get('meta', 'settings'); await DB.write(t => t.meta.put({ ...s, ios: true, met: true })); }); await h.p.reload(); await h.p.waitForSelector('.tile');
+      await h.p.evaluate(() => { window.HOW = []; const f = document.startViewTransition.bind(document); document.startViewTransition = g => { const t = f(g); t.ready.then(() => HOW.push(document.documentElement.className.replace(/ios|rolled/g, '').trim())); return t; }; });
+      const calm = () => h.p.waitForFunction(() => !/push|pop|melt/.test(document.documentElement.className)), how = n => h.p.waitForFunction(n => HOW.length === n, n);
+      await h.tap('.tile'); await h.p.waitForSelector('.it'); await how(1); await calm(); await h.tap('.it'); await h.p.waitForSelector('.act'); await how(2); await calm(); await h.btn('返回'); await h.p.waitForSelector('.it'); await how(3); await calm();
+      await h.tap('#dock [data-go=remind]'); await h.has('该买了'); assert.deepEqual(await h.p.evaluate(() => HOW), ['push', 'push', 'pop']);   // tabs do not slide
+    }, { reducedMotion: 'no-preference', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' }),
     T('an example with own content survives clearing, a tried one does not', async h => {
       await h.go('item-demo-i3'); await h.p.locator('.lk', { hasText: '示例店甲' }).getByText('改价格').tap(); await h.p.fill('#l-total', '19.9'); await h.btn('记下新价格'); await h.has('降价了'); assert.equal((await h.item('卷纸')).demo, false);
       await h.go('item-demo-i5'); await h.btn('用完了'); await h.btn('先不买'); await h.p.waitForFunction(() => !document.querySelector('dialog')); assert.equal((await h.item('牛奶')).demo, true);
@@ -372,7 +422,7 @@ let fails = 0;
         await own([{ name: '酸奶', boxId: 'demo-box1', expDate: '2027-05-04', photo: 'demo-p-milk' }, { name: '鸡蛋', boxId: 'demo-box1', expDate: '2027-05-07', photo: 'demo-p-can' }].map(x => ({ ...x, created: +new Date('2027-04-28') })), '2027-05-01T10:00:00');
         await h.has('先吃我！'); assert.equal(await h.txt('.soon .hand'), '还剩3天'); await h.p.waitForFunction(() => [...document.querySelectorAll('.soon img')].every(i => i.naturalWidth)); await h.shot('v14-soon'); await h.btn('知道了'); await h.p.waitForFunction(() => !document.querySelector('dialog'));
         for (const d of ['01', '02']) { await h.p.clock.setFixedTime(`2027-05-${d}T20:00:00`); await h.p.reload(); await h.p.waitForSelector('.bx'); await h.p.waitForTimeout(1300); assert.equal(await h.p.locator('dialog').count(), 0, d); }
-        await h.p.clock.setFixedTime('2027-05-03T08:00:00'); await h.p.reload(); await h.has('先吃我！'); assert.equal(await h.txt('.soon .hand'), '明天到期'); await h.p.locator('dialog .it').first().tap(); await h.p.waitForSelector('.act'); assert.equal(await h.txt('h1'), '酸奶'); assert.equal(await h.p.locator('dialog').count(), 0);
+        await h.p.clock.setFixedTime('2027-05-03T08:00:00'); await h.p.reload(); await h.has('先吃我！'); assert.equal(await h.txt('.soon .hand'), '明天到期'); await h.p.locator('dialog .it').first().tap(); await h.p.waitForSelector('.act'); assert.equal(await h.txt('h1'), '酸奶'); await h.p.waitForFunction(() => !document.querySelector('dialog'));
         const before = await h.item('酸奶'); await h.btn('手动减少一份'); await h.has('不算用完'); assert.equal((await h.item('酸奶')).checked, '2027-05-03'); await h.btn('撤销刚才的减少'); await h.has('撤销了'); assert.deepEqual(await h.item('酸奶'), before);
       }],
       ['window: looking back at the year', async (h, own) => {
