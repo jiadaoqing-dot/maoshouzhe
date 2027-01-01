@@ -128,7 +128,9 @@ let fails = 0;
       const pull = async dy => {
         await settle(); const b = await h.p.locator('dialog h2').last().boundingBox(), x = b.x + 10, y = b.y + b.height / 2;
         const touch = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: at }] });
-        await touch('touchStart', y); for (let i = 1; i <= 5; i++) await touch('touchMove', y + dy * i / 5); await touch('touchEnd');
+        await touch('touchStart', y); for (let i = 1; i <= 5; i++) await touch('touchMove', y + dy * i / 5);
+        // the finger rests before lifting: after a flick, this browser takes the next tap as "stop gliding" and no click follows
+        await h.p.waitForTimeout(200); await touch('touchMove', y + dy + 1); await touch('touchEnd');
       };
       assert.equal(await h.p.evaluate(() => document.documentElement.classList.contains('ios')), iphone);
       await h.btn('收进来'); assert.deepEqual(await moving(), ['sheet-up']); await settle(); await h.shot('sheet-' + os);
