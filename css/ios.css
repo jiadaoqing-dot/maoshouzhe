@@ -63,6 +63,8 @@
 .tabs{display:flex;padding:4px;border-radius:32px;background:var(--glass)}[data-look=native] nav .tab{width:min(86px,23vw);height:56px;border:0;border-radius:28px;background:none;color:var(--ink);font-size:11px;font-weight:550;gap:1px}[data-look=native] nav .tab .i{width:25px;height:25px}[data-look=native] nav .tab[aria-current]{background:var(--fill);color:var(--link)}
 [data-look=native] nav .tab em{left:54%;top:4px;min-width:18px;line-height:18px;font-size:12px;border-radius:9px;background:#e0261c;color:#fff}[data-look=native] nav .add{width:64px;height:64px;min-height:64px;padding:0;background:var(--glass);color:var(--ink)}[data-look=native] nav .add .ni{width:27px;height:27px}
 [data-look=native] #toast{background:var(--glass);color:var(--ink);-webkit-backdrop-filter:blur(22px) saturate(1.8);backdrop-filter:blur(22px) saturate(1.8);box-shadow:0 8px 28px var(--sh),inset 0 0 0 .8px var(--edge);border-radius:24px;padding:12px 20px;font-weight:500}
+/* fingers are not exact: the round corners and the empty space over the buttons belong to what is there */
+[data-look=native] .act{pointer-events:none}[data-look=native] .act button{pointer-events:auto}[data-look=native] :is(nav .tab,.round,.act button){position:relative}[data-look=native] :is(nav .tab,.round,.act button)::after{content:"";position:absolute;inset:-4px}[data-look=native] nav .tab::after{inset:-4px 0}
 /* sheets */
 [data-look=native] dialog:not(.full):not(.stage){border:0;border-radius:34px 34px 0 0;background:var(--bg)}[data-look=native] dialog::backdrop{background:#0005}
 @media(prefers-color-scheme:dark){[data-look=native] dialog:not(.full):not(.stage){--bg:#1c1c1e;--card:#2c2c2e;--paper:#2c2c2e;--fill2:#3a3a3c;--field:#2c2c2e;--line:#48484a}}
