@@ -6,7 +6,7 @@
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
   // The pixel look has its own square-dot copy of the drawings
   const svg = (k, vb = '0 0 512 512', c = '') => `<svg class="${c}" viewBox="${vb}" aria-hidden="true">${look() === 'pixel' && window.PIXART[k] || ART[k]}</svg>`;
-  const icon = n => look() === 'native' && ios.has(n) ? ios.icon(n) : svg('i_' + n, '0 0 512 512', 'i');
+  const icon = n => hidden() && ios.has(n) ? ios.icon(n) : svg('i_' + n, '0 0 512 512', 'i');
   const rule = () => `<svg class="rule" viewBox="0 0 1000 20" preserveAspectRatio="none" aria-hidden="true">${ART.rule}</svg>`;
   // name, colour of the page (also of the system bars), and the small picture of it in the settings
   const LOOKS = { cream: ['米白', '#f6eedc'], pink: ['浅粉', '#f9dcdc'], matcha: ['抹茶绿', '#d3dfb4'],
@@ -21,10 +21,14 @@
   const native = window.MaoNative;   // only inside the Android app
   const inFrame = window.top !== window;
   const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const android = !iOS && /Android/.test(navigator.userAgent);
+  const secret = iOS ? 'native' : android ? 'material' : '';   // the hidden look of this phone: its own maker's style
   const onHome = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   if (iOS) document.documentElement.classList.add('ios');   // iPhone habits in app.css
+  if (android) document.documentElement.classList.add('android');
   document.addEventListener('touchstart', () => {}, { passive: true });   // without a touch listener Safari never shows a button as pressed
-  const look = () => iOS && state.set.ios ? 'native' : state.set.theme;   // ios: the hidden look is on; the chosen one stays as it was, also in backups
+  const look = () => secret && state.set.ios ? secret : state.set.theme;   // set.ios: the hidden look is on (either phone); the chosen one stays as it was, also in backups
+  const hidden = () => look() === secret;
   const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
   let dl; const downloads = () => dl || (dl = window.claude && window.claude.use ? window.claude.use('downloads').catch(() => null) : null);
 
@@ -82,7 +86,7 @@
       d.addEventListener('close', e => { if (e.target !== d) return; if ($('#toast', d)) document.body.append($('#toast')); d.remove(); done(result); setTimeout(openShare); });
       setup && setup(d, close, () => { dirty = true; });
       fillPhotos(d); d.showModal();
-      if (iOS) pullDown(d, leave);
+      if (iOS || look() === 'material') pullDown(d, leave);
       const h = $('h2', d); h.tabIndex = -1; h.style.outline = 'none'; h.focus({ preventScroll: true });   // no keyboard popping up by itself
     });
   }
@@ -233,7 +237,7 @@
 
   // The pages of the hidden look
   const ios = window.IOS({ esc, photo, state, boxOf, inBox, alertsOf, tags, row, showDate, inDays, daysTo, butler: () => CATS[state.set.cat], front, sorted, homeTip, backupTip, demoTip, hasDemo, days, keep, more: x => itemMore(x), buttons: itemButtons,
-    money: L.money, canPutBack: x => canPutBack(x), ratio: x => ratios.get(x.photo) || 1.16, finding: () => finding, query: () => query });
+    md: android, money: L.money, canPutBack: x => canPutBack(x), ratio: x => ratios.get(x.photo) || 1.16, finding: () => finding, query: () => query });
   function pageIOS(p, hit) {
     if (p === 'remind') { pageRemind(); view.innerHTML = `${ios.bar('提醒', { big: true })}<div class="pg">${view.innerHTML}</div>`; } else view.innerHTML = (ios.pages[p] || ios.pages.home)(hit);
     if (finding && $('#found')) found();
@@ -250,7 +254,7 @@
     if (p === 'home' && !state.items.length) endFind();   // nothing left to search, in every look
     const key = p + (hit ? id : '');
     if (shown && shown !== key) scrolls[shown] = render.y || 0;
-    const plain = look() === 'native';
+    const plain = hidden();
     if (plain) pageIOS(p, hit); else ({ box: pageBox, item: pageItem, remind: pageRemind, set: pageSet }[p] || pageHome)(hit);
     const n = state.items.filter(x => alertsOf(x).length).length, tab = (h, ic, t, c = '') => `<button class="tab" data-go="${h}" ${p === h || h === 'home' && p === 'box' ? 'aria-current="page"' : ''}>${icon(ic)}${t}${c}</button>`;
     dock.hidden = p === 'item';
@@ -284,18 +288,37 @@
     const at = document.elementFromPoint(e.clientX, e.clientY), b = at && at.closest('button,a[href]'); if (b && !b.disabled) { b.click(); pressed = true; }
   }, true);
   document.addEventListener('click', e => { if (pressed && e.isTrusted) { pressed = false; e.preventDefault(); e.stopPropagation(); } }, true);   // the browser's own click for the same finger, where there is one
+  // Pixel: a ring spreads from where the finger lands and fades. It is painted on the button itself: anything put inside a button
+  // would be caught by the rules meant for what is in there
+  document.addEventListener('pointerdown', e => {
+    const b = look() === 'material' && !still() && e.target.closest('button,.btn,.line-r.file'); if (!b || b.disabled) return;
+    const r = b.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, full = 2 * Math.hypot(r.width, r.height), rgb = getComputedStyle(b).color.match(/[\d.]+/g).slice(0, 3);
+    const steps = [.18, .16, .13, .09, .05, 0];
+    b.animate(steps.map((a, i) => { const d = full * (.1 + .9 * i / (steps.length - 1)); return { backgroundImage: `radial-gradient(closest-side, rgba(${rgb},${a}) 98%, transparent)`, backgroundRepeat: 'no-repeat', backgroundOrigin: 'border-box', backgroundSize: `${d}px ${d}px`, backgroundPosition: `${x - d / 2}px ${y - d / 2}px` }; }), { duration: 450, easing: 'ease-out' });
+  });
   let step = '';   // push or pop: set by a tap. Going back with a swipe already moves by itself
-  addEventListener('hashchange', () => { moving = false; $$('dialog[open]:not(.stage)').forEach(d => d.close()); const how = look() === 'native' ? step : ''; step = ''; glide(how, render); setTimeout(openShare); });
+  addEventListener('hashchange', () => { moving = false; $$('dialog[open]:not(.stage)').forEach(d => d.close()); const how = hidden() ? step : ''; step = ''; glide(how, render); setTimeout(openShare); });
   let day = L.today();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && day !== L.today()) { day = L.today(); render(); popLater(); } });
 
   const dark = matchMedia('(prefers-color-scheme:dark)');
-  if (iOS && dark.addEventListener) dark.addEventListener('change', () => { if (look() === 'native') applyLook(); });
+  if (secret && dark.addEventListener) dark.addEventListener('change', () => { if (hidden()) applyLook(); });
+  // Pixel: the colours Android takes from the wallpaper (Android 12 up). In a browser, css/material.css has its own.
+  // Which tone goes where is Material 3's: [light, dark], as palette_tone (a: accent, n: neutral)
+  const ROLES = { primary: ['a1_600', 'a1_200'], 'on-primary': ['a1_0', 'a1_800'], 'primary-c': ['a1_100', 'a1_700'], 'on-primary-c': ['a1_900', 'a1_100'], 'secondary-c': ['a2_100', 'a2_700'], 'on-secondary-c': ['a2_900', 'a2_100'], 'tertiary-c': ['a3_100', 'a3_700'], 'on-tertiary-c': ['a3_900', 'a3_100'], surface: ['n1_50', 'n1_900'], 'surface-c': ['n1_10', 'n1_800'], 'surface-ch': ['n2_100', 'n2_700'], 'on-surface': ['n1_900', 'n1_100'], 'on-surface-v': ['n2_700', 'n2_200'], outline: ['n2_200', 'n2_700'] };
+  function paint() {
+    const r = document.documentElement, on = look() === 'material';
+    let p = {}; try { p = on && native && native.palette ? JSON.parse(native.palette()) : {}; } catch (e) { console.warn(e); }
+    const night = on && (p.dark ?? dark.matches); r.toggleAttribute('data-dark', night);   // js/early.js decides the same before the first paint
+    for (const [k, v] of Object.entries(ROLES)) { const c = p[v[night ? 1 : 0]]; if (c) r.style.setProperty('--md-' + k, c); else r.style.removeProperty('--md-' + k); }
+    return on ? getComputedStyle(r).getPropertyValue('--md-surface').trim() : '';
+  }
   function applyLook() {
     const r = document.documentElement; r.dataset.look = look();
+    const surface = paint();
     try { localStorage.setItem('look', look()); } catch { /* only saves a flash of cream at the next start */ }
-    $('meta[name=theme-color]').content = look() === 'native' ? dark.matches ? '#000000' : '#f2f2f7' : LOOKS[state.set.theme][1];
-    if (native) { native.setLook(LOOKS[state.set.theme][1], state.set.cat); return; }   // the APK has no web icons
+    $('meta[name=theme-color]').content = surface || (look() === 'native' ? dark.matches ? '#000000' : '#f2f2f7' : LOOKS[state.set.theme][1]);
+    if (native) { native.setLook(surface || LOOKS[state.set.theme][1], state.set.cat); return; }   // the APK has no web icons
     $('link[rel=icon]').href = $('link[rel=apple-touch-icon]').href = `icons/${state.set.cat}-192.png`;
     const m = $('link[rel=manifest]'); if (m) m.href = `app-${state.set.cat}.webmanifest`;
   }
@@ -792,9 +815,9 @@
     }
   };
   let running = false;
-  // The surprise: "设置" held for two seconds on an iPhone, there and back
+  // The surprise: "设置" held for two seconds on a phone, there and back
   let holding = 0, held = false;
-  if (iOS) {
+  if (secret) {
     let from; const stop = () => { clearTimeout(holding); holding = 0; };
     dock.addEventListener('pointerdown', e => {
       stop(); if (!e.isPrimary || e.button || !e.target.closest('[data-go=set]')) return;
@@ -849,6 +872,7 @@
   }
   window.appResume = () => {
     allowed();
+    if (ready && look() === 'material') applyLook();   // the wallpaper or dark mode may have changed meanwhile
     if (ready && !$('dialog[open]') && document.activeElement !== $('#find')) { render(); popLater(); }
   };
   // The back key: closes a sheet, else goes up, else (false) leaves the app

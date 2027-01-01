@@ -1,4 +1,5 @@
 @font-face{font-family:hand;src:url(../fonts/xiaolai-gb2312.woff2) format("woff2");font-display:swap}
+@font-face{font-family:hand-hant;src:url(../fonts/xiaolai-hant.woff2) format("woff2");font-display:swap}   /* Traditional: fetched only when hand lacks a character */
 :root{--bg:#f6eedc;--inside:#dccfae;--paper:#fffdf7;--ink:#1b1917;--soft:#5d574e;--warn:#b3261e;--good:#22633a;
   --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);color-scheme:light}
 :root[data-look=pink]{--bg:#f9dcdc;--inside:#e6b5b5}
@@ -6,7 +7,7 @@
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html{height:100%}
 body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"PingFang SC","Noto Sans SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;overflow-x:clip;transition:background .3s}
-h1,h2,h3,.hand{font-family:hand,"Kaiti SC",cursive;font-weight:400;line-height:1.2;margin:0;overflow-wrap:anywhere}
+h1,h2,h3,.hand{font-family:hand,hand-hant,"Kaiti SC",cursive;font-weight:400;line-height:1.2;margin:0;overflow-wrap:anywhere}
 h1{font-size:34px}h2{font-size:25px}h3{font-size:21px}p{margin:0}
 main{max-width:620px;margin:0 auto;padding:calc(14px + var(--st)) 18px calc(130px + var(--sb));outline:0}
 [hidden]{display:none!important}svg{display:block}.i{width:28px;height:28px;flex:none}
@@ -16,7 +17,7 @@ button:active:not(:disabled),.btn:active{transform:scale(.96)}.it:active,.bx:act
 :focus-visible{outline:3px solid #2f6df6;outline-offset:2px}
 .solid{background:var(--ink);color:var(--paper)}
 .bare{background:none;border-color:transparent;padding:8px;min-width:48px}
-.wide{width:100%}.big{min-height:64px;font:400 25px/1.2 hand,cursive}
+.wide{width:100%}.big{min-height:64px;font:400 25px/1.2 hand,hand-hant,cursive}
 .row{display:flex;gap:10px;align-items:center}.row>.grow{flex:1}.wrap{flex-wrap:wrap}
 .soft{color:var(--soft);font-size:14.5px}.warn{color:var(--warn)}.good{color:var(--good)}
 .num{font-variant-numeric:tabular-nums}
@@ -54,10 +55,10 @@ button:active:not(:disabled),.btn:active{transform:scale(.96)}.it:active,.bx:act
 @media(max-width:359px){.bx .lb .hand{font-size:20px;-webkit-line-clamp:1}.bx .lb .hand.long{font-size:15px}}
 .bx .tag{font-size:12.5px;padding:1px 6px;white-space:nowrap;display:inline-block}
 .new{aspect-ratio:400/455;display:grid;grid-template-columns:100%;align-content:end;justify-items:center;border:0;background:none;padding:0 0 1px;width:100%}
-.new span{display:grid;justify-items:center;align-content:center;gap:4px;width:88%;aspect-ratio:320/210;border:3px dashed var(--ink);border-radius:18px 13px 20px 12px;font:400 21px/1.2 hand,cursive}
+.new span{display:grid;justify-items:center;align-content:center;gap:4px;width:88%;aspect-ratio:320/210;border:3px dashed var(--ink);border-radius:18px 13px 20px 12px;font:400 21px/1.2 hand,hand-hant,cursive}
 .ph{background:var(--paper);border:solid var(--ink);border-width:2px 2.5px 2.5px 2px;border-radius:9px 6px 10px 5px/6px 10px 5px 9px;padding:4px;overflow:hidden;display:grid;place-items:center}
 .ph img{width:100%;height:100%;object-fit:cover;border-radius:5px;display:block}
-.ph.no{font:400 17px/1.2 hand,cursive;text-align:center;padding:6px;overflow-wrap:anywhere}
+.ph.no{font:400 17px/1.2 hand,hand-hant,cursive;text-align:center;padding:6px;overflow-wrap:anywhere}
 
 /* lists */
 .list{display:grid;gap:12px}
@@ -93,7 +94,7 @@ nav{position:fixed;z-index:3;left:0;right:0;bottom:0;background:var(--paper);bor
 nav[hidden]{display:none}nav>*{flex:1;max-width:130px}
 nav .tab{border-color:transparent;background:none;flex-direction:column;gap:0;font-size:13.5px;padding:3px;min-height:56px;position:relative}nav .tab[aria-current]{border-color:var(--ink);background:var(--bg)}
 nav .tab em{position:absolute;left:55%;top:0;font-style:normal;font-size:13px;line-height:20px;min-width:20px;padding:0 5px;border-radius:11px 9px 12px 8px;background:var(--ink);color:var(--paper)}
-nav .add{flex:1.75;min-height:58px;max-width:190px;white-space:nowrap;padding:8px;font:400 21px/1 hand,cursive}
+nav .add{flex:1.75;min-height:58px;max-width:190px;white-space:nowrap;padding:8px;font:400 21px/1 hand,hand-hant,cursive}
 
 /* sheets */
 dialog{border:solid var(--ink);border-width:3px 3px 0;border-radius:26px 20px 0 0/20px 28px 0 0;background:var(--paper);color:var(--ink);padding:0;margin:auto auto 0;width:100%;max-width:620px;max-height:calc(94% - var(--st));overflow:auto;overscroll-behavior:contain}

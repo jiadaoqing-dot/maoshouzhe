@@ -5,6 +5,28 @@ const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 let down = false;
 const srv = http.createServer((q, r) => { if (down) return q.socket.destroy(); let f = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (/[\\/]$/.test(f)) f += 'index.html'; fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': type[path.extname(f)] || 'text/plain' }); r.end(b); }); });
 const L = require('../js/logic.js');
+const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
+// Whatever button a finger lands on, nothing inside it moves or changes (the ripple once borrowed other rules' tags, and pushed a label off :last-child)
+const pressed = () => {
+  const seen = b => [...b.querySelectorAll('*')].map(e => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return [e.tagName, c.color, c.fontSize, c.backgroundColor, c.backgroundImage.length, r.x | 0, r.y | 0, r.width | 0, r.height | 0].join(); }).join(';');
+  const bad = []; let rings = 0;
+  for (const b of document.querySelectorAll(document.querySelector('dialog') ? 'dialog button' : 'button')) {
+    const r = b.getBoundingClientRect(); if (!r.width || b.disabled) continue;
+    const was = seen(b); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }));
+    if (seen(b) !== was) bad.push(b.className + ' ' + b.textContent.trim().slice(0, 10));
+    rings += b.getAnimations().length;
+  }
+  return { bad, rings: rings > 0 };
+};
+// Words on buttons and labels can be read: at least 3 to 1 against what is behind them
+const faint = () => {
+  const rgb = c => c.match(/[\d.]+/g).map(Number), lum = c => rgb(c).slice(0, 3).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((n, v, i) => n + v * [.2126, .7152, .0722][i], 0);
+  return [...document.querySelectorAll('button,.btn,.tag,.when,.sq,nav em')].filter(e => e.getBoundingClientRect().width && !e.disabled && e.innerText.trim()).flatMap(e => {
+    let at = e, bg; for (; at; at = at.parentElement) { bg = getComputedStyle(at).backgroundColor; if (!(rgb(bg)[3] < .5)) break; }
+    const a = lum(getComputedStyle(e).color), z = lum(bg), ratio = (Math.max(a, z) + .05) / (Math.min(a, z) + .05);
+    return ratio < 3 ? [`${e.innerText.trim().slice(0, 10)} ${ratio.toFixed(1)}`] : [];
+  });
+};
 let fails = 0;
 (async () => {
   await new Promise(r => srv.listen(0, r)); const base = `http://localhost:${srv.address().port}/`;
@@ -187,11 +209,45 @@ let fails = 0;
       await flip(); await h.p.waitForSelector('html[data-look=cream] .bx'); await flip(); await h.p.waitForSelector('html[data-look=native] .tile'); await h.p.waitForTimeout(300); assert.deepEqual(await h.p.evaluate(() => [SAID.length, document.querySelector('#toast').classList.contains('on')]), [0, false]);
       await h.go('set'); await h.tap('[data-act=looks]'); await h.btn('浅粉'); await h.p.waitForSelector('html[data-look=pink] .looks'); const s = await set(); assert.deepEqual([s.ios, s.theme], [false, 'pink']);
     }, { colorScheme, viewport: { width: colorScheme === 'dark' ? 320 : 390, height: 780 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' })),
-    T('hidden iPhone look: nothing on Android', async h => {
-      const cdp = await h.c.newCDPSession(h.p), b = await h.p.locator('#dock [data-go=set]').boundingBox();
-      await h.p.evaluate(async () => { const s = await DB.get('meta', 'settings'); await DB.write(t => t.meta.put({ ...s, ios: true })); }); await h.p.reload(); await h.p.waitForSelector('.bx');   // not even when it is stored
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + 20, y: b.y + 20 }] }); await h.p.waitForTimeout(2300); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); assert.equal(await h.p.evaluate(() => document.documentElement.dataset.look), 'cream'); assert.equal(await h.p.locator('.tile').count(), 0);
-    }),
+    // Each phone has its own hidden look, a computer has none. A real finger, held
+    ...[['Android', 'material', ANDROID], ['computer', 'cream', undefined]].map(([on, becomes, userAgent]) => T(`holding 设置 on ${on === 'computer' ? 'a computer does nothing' : 'Android gives the Android look, never the iPhone one'}`, async h => {
+      const cdp = await h.c.newCDPSession(h.p), look = () => h.p.evaluate(() => document.documentElement.dataset.look);
+      const hold = async () => { const b = await h.p.locator('#dock [data-go=set]').boundingBox(); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] }); await h.p.waitForTimeout(2300); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+      await hold(); await h.go('home'); assert.equal(await look(), becomes); assert.equal(await h.p.evaluate(() => DB.get('meta', 'settings').then(s => s.theme)), 'cream');
+      if (becomes === 'cream') { await h.p.evaluate(async () => { const s = await DB.get('meta', 'settings'); await DB.write(t => t.meta.put({ ...s, ios: true })); }); await h.p.reload(); await h.p.waitForSelector('.bx'); assert.equal(await look(), 'cream'); return; }   // not even when it is stored
+      await h.p.waitForSelector('.tile'); await h.p.reload(); await h.p.waitForSelector('html[data-look=material] .tile'); await hold(); await h.p.waitForSelector('html[data-look=cream] .bx');
+    }, { userAgent })),
+    ...['light', 'dark'].map(colorScheme => T(`hidden Android look, ${colorScheme}: all pages, its own name, ripple, back`, async h => {
+      const fits = async r => assert.deepEqual(await h.p.evaluate(() => { const w = innerWidth, o = []; if (document.scrollingElement.scrollWidth > w) o.push('scroll'); for (const e of document.querySelectorAll('button,a,input,select')) { const r = e.getBoundingClientRect(); if (!r.width || e.type === 'file') continue; if (r.left < 0 || r.right > w + .5) o.push('out ' + e.textContent); if (r.height < 43.9 || r.width < 43.9) o.push('small ' + e.textContent + r.height); } return o; }), [], r);
+      await h.p.evaluate(async () => { const s = await DB.get('meta', 'settings'); await DB.write(t => t.meta.put({ ...s, ios: true, met: true })); }); await h.p.reload(); await h.p.waitForSelector('html[data-look=material] .tile'); await fits('home'); await h.shot('material-home-' + colorScheme);
+      // the other looks' styles must not reach it: it once shared a name with the pixel-art look
+      assert.deepEqual(await h.p.evaluate(() => [getComputedStyle(document.body).backgroundImage, getComputedStyle(document.querySelector('.tile')).borderStyle]), ['none', 'none']);
+      for (const [to, wait] of [['box-demo-box1', '.it'], ['item-demo-i3', '.act'], ['remind', '.it'], ['set', '#low']]) { await h.go(to); await h.p.waitForSelector(wait); await fits(to); await h.shot(`material-${to.split('-')[0]}-${colorScheme}`); assert.deepEqual(await h.p.evaluate(faint), [], to); }
+      await h.tap('[data-act=looks]'); assert.deepEqual(await h.p.locator('dialog .looks button').evaluateAll(a => a.map(b => b.dataset.v).filter(v => ['native', 'material'].includes(v))), []); await h.btn('关闭'); await h.p.waitForFunction(() => !document.querySelector('dialog'));
+      await h.go('home'); await h.p.waitForSelector('.tile'); await h.p.locator('[data-act=find]').tap(); await h.p.fill('#find', '电池'); await h.has('找到1件'); await fits('find'); await h.btn('关闭搜索'); await h.p.waitForSelector('.stats');
+      // the ripple, which less motion leaves out
+      const press = async where => { await h.p.emulateMedia({ reducedMotion: 'no-preference', colorScheme }); await h.p.waitForTimeout(500); assert.deepEqual(await h.p.evaluate(pressed), { bad: [], rings: true }, where); await h.p.emulateMedia({ reducedMotion: 'reduce', colorScheme }); };
+      await press('home'); await h.go('item-demo-i5'); await h.p.waitForSelector('.act'); await press('item'); await h.go('set'); await h.p.waitForSelector('#low'); await press('set');
+      await h.tap('[data-act=looks]'); await press('looks'); await h.btn('关闭'); await h.p.waitForFunction(() => !document.querySelector('dialog')); await h.go('home'); await h.p.waitForSelector('.stats');
+      await h.btn('收进来'); await h.p.waitForSelector('dialog'); await fits('ask'); await h.shot('material-ask-' + colorScheme); await h.btn('自己填'); /* the form is not measured: its number box is narrow at 320px in every look */ await h.p.fill('#f-name', '毛巾'); await h.shot('material-form-' + colorScheme);
+      // the screen that cuts a photo is black in both
+      await h.p.locator('input[aria-label=从相册选]').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: Buffer.from(await h.p.evaluate(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 900; return c.toDataURL().split(',')[1]; }), 'base64') });
+      await h.p.waitForSelector('#f-prev img[src^=data]'); await h.btn('裁剪'); await h.p.waitForSelector('.frame'); await h.shot('material-crop-' + colorScheme); assert.deepEqual(await h.p.evaluate(faint), [], 'crop'); await h.btn('取消'); await h.p.waitForFunction(() => document.querySelectorAll('dialog').length === 1); await h.btn('收好'); await h.has('收好了'); assert(await h.item('毛巾'));
+    }, { colorScheme, viewport: { width: colorScheme === 'dark' ? 320 : 412, height: 840 }, userAgent: ANDROID })),
+    T('hidden Android look in a dark browser: dark before app.js runs', async h => {
+      await h.p.evaluate(() => localStorage.setItem('look', 'material')); await h.p.route('**/js/app.js', r => r.fulfill({ contentType: 'text/javascript', body: '' })); await h.p.reload();
+      assert.equal(await h.p.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(18, 19, 23)');
+    }, { userAgent: ANDROID, colorScheme: 'dark' }),
+    T('hidden Android look: the colours of the wallpaper, and dark mode as the phone says', async h => {
+      await h.p.addInitScript(() => { window.P = { dark: false, a1_600: '#006a60', a1_200: '#53dbc9', n1_50: '#eef1ef', n1_900: '#191c1b' }; window.MaoNative = { setLook(c) { window.BAR = c; }, setReminders() {}, notifyOn: () => false, notifyHour: () => 9, palette: () => JSON.stringify(P) }; });
+      await h.p.evaluate(async () => { const s = await DB.get('meta', 'settings'); await DB.write(t => t.meta.put({ ...s, ios: true, met: true })); }); await h.p.reload(); await h.p.waitForSelector('html[data-look=material] .tile');
+      const seen = () => h.p.evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.querySelector('.add-t')).color, window.BAR]);
+      assert.deepEqual(await seen(), ['rgb(238, 241, 239)', 'rgb(0, 106, 96)', '#eef1ef']);
+      await h.p.evaluate(() => { P.dark = true; appResume(); }); await h.p.waitForFunction(() => document.documentElement.hasAttribute('data-dark')); await h.p.waitForTimeout(400); assert.deepEqual(await seen(), ['rgb(25, 28, 27)', 'rgb(83, 219, 201)', '#191c1b']);
+      // before app.js has run, in the app: dark already, although its web page is never told so by itself
+      await h.p.addInitScript(() => { P.dark = true; }); await h.p.route('**/js/app.js', r => r.fulfill({ contentType: 'text/javascript', body: '' })); await h.p.reload();
+      assert.deepEqual(await h.p.evaluate(() => [document.documentElement.dataset.look, document.documentElement.hasAttribute('data-dark')]), ['material', true]);
+    }, { userAgent: ANDROID }),
     T('hidden iPhone look: a tap while a page is still sliding is not lost, and counts once', async h => {
       await h.p.evaluate(async () => { const s = await DB.get('meta', 'settings'); await DB.write(t => t.meta.put({ ...s, ios: true, met: true })); }); await h.p.reload(); await h.p.waitForSelector('.tile'); const cdp = await h.c.newCDPSession(h.p);
       // the slide is made long, so that a slow machine is still inside it; the finger goes down and up where the button will be
@@ -255,6 +311,24 @@ let fails = 0;
       assert(await h.p.evaluate(() => N.parts.length > 1 && N.parts.every(s => s.isWellFormed()) && JSON.parse(N.parts.join('')).items.some(x => x.place.length === 600000)));
     }),
     T('clearing the date says what happened', async h => { await h.go('item-demo-i5'); await h.btn('用完了'); await h.p.fill('#u-date', ''); await h.has('要有个日期，先记成今天'); assert.equal(await h.p.inputValue('#u-date'), L.today()); await h.btn('先不买'); }),
+    // A character the font lacks is drawn with the phone's own, in the middle of a word. The browser is asked which font drew each one
+    T('the handwriting font has Traditional Chinese too', async h => {
+      const cdp = await h.c.newCDPSession(h.p); await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
+      const drawn = async text => {
+        await h.p.evaluate(async t => { let d = document.querySelector('#probe'); if (!d) { d = document.createElement('div'); d.id = 'probe'; d.className = 'hand'; document.body.append(d); } d.textContent = t; d.offsetWidth; const frame = () => new Promise(requestAnimationFrame); await frame(); await frame(); while ([...document.fonts].some(f => f.status === 'loading')) await frame(); await document.fonts.ready; }, text);
+        const { root } = await cdp.send('DOM.getDocument'), { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#probe' });
+        return (await cdp.send('CSS.getPlatformFontsForNode', { nodeId })).fonts.filter(f => !f.isCustomFont).map(f => `${f.familyName}: ${f.glyphCount}`);
+      };
+      // a font file that is on its way shows the phone's characters meanwhile: asked again until it is there, or it never comes
+      const foreign = async text => { let f; for (let i = 0; i < 20; i++) { f = await drawn(text); if (!f.length) break; await h.p.waitForTimeout(250); } return f; };
+      const loaded = () => h.p.evaluate(() => [...document.fonts].filter(f => f.status === 'loaded').length);
+      await foreign('浴室厨房杂物猫收着'); const before = await loaded();   // Simplified alone does not fetch the second file
+      assert.deepEqual(await foreign('韓娛專輯 &Team周邊 泰娛 貓收著 收納盒'), []); assert.equal(await loaded(), before + 1);
+      // every character of the two everyday lists: GB2312 and Big5, and what is written in Cantonese
+      const all = await h.p.evaluate(() => [['gbk', 0xb0, 0xf7, 0xa1, 0xfe], ['big5', 0xa4, 0xf9, 0x40, 0xfe]].map(([name, a, z, from, to]) => { const d = new TextDecoder(name); let s = ''; for (let i = a; i <= z; i++) for (let j = from; j <= to; j++) s += d.decode(new Uint8Array([i, j])); return [...new Set(s)].filter(c => /[\u4e00-\u9fff]/.test(c)).join(''); }).join(''));
+      assert(all.length > 18000, 'only ' + all.length);
+      assert.deepEqual(await foreign(all + '嘅咗喺哋嚟嗰啲冇睇攞嘢唔啱咁噉嗮'), []);
+    }),
     T('search', async h => {
       const names = () => h.p.locator('#found .it b:first-child').allInnerTexts();
       await h.find('电池'); await h.has('找到1件'); assert.equal(await h.p.locator('.bx').first().isVisible(), false); await h.shot('search'); await h.tap('#found .it'); await h.p.waitForSelector('.act'); assert.equal(await h.txt('h1'), '五号电池');
@@ -263,16 +337,16 @@ let fails = 0;
       await h.find('牛奶'); await h.tap('nav [data-go=home]'); await h.p.waitForFunction(() => !document.querySelector('#find') && document.querySelector('.bx').offsetHeight);
       await h.find('牛奶'); await h.tap('nav [data-go=remind]'); await h.has('提前7天'); await h.tap('nav [data-go=home]'); await h.p.waitForSelector('.bx'); assert.equal(await h.p.locator('#find').count(), 0);
     }),
-    ...['cream', 'native'].map(look => T(`the last thing is deleted in the middle of a search (${look})`, async h => {
+    ...['cream', 'native', 'material'].map(look => T(`the last thing is deleted in the middle of a search (${look})`, async h => {
       // only one thing is left in the house
-      await h.p.evaluate(async ios => { const s = await DB.get('meta', 'settings'), all = await DB.all('items'); await DB.write(t => { all.filter(x => x.id !== 'demo-i5').forEach(x => t.items.delete(x.id)); t.meta.put({ ...s, ios, met: true }); }); }, look === 'native');
+      await h.p.evaluate(async ios => { const s = await DB.get('meta', 'settings'), all = await DB.all('items'); await DB.write(t => { all.filter(x => x.id !== 'demo-i5').forEach(x => t.items.delete(x.id)); t.meta.put({ ...s, ios, met: true }); }); }, look !== 'cream');
       await h.p.reload(); await h.p.waitForSelector(`html[data-look=${look}] [data-act=find]`);
       await h.btn('找东西'); await h.p.fill('#find', '牛奶'); await h.tap('#found .it'); await h.p.waitForSelector('.act');
-      if (look === 'native') { await h.btn('编辑或删除'); await h.tap('dialog button[data-v=del]'); } else await h.btn('删除');
+      if (look !== 'cream') { await h.btn('编辑或删除'); await h.tap('dialog button[data-v=del]'); } else await h.btn('删除');
       await h.tap('dialog button[data-v=y]'); await h.has('删掉了'); await h.btn('返回'); await h.p.waitForFunction(() => location.hash === '#home' && document.querySelector('#rest'));
       await h.shot('last-deleted-' + look);
       assert.deepEqual(await h.p.evaluate(() => [!!document.querySelector('#find'), document.querySelector('#rest').hidden]), [false, false]);
-    }, look === 'native' ? { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' } : {})),
+    }, { cream: {}, native: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' }, material: { userAgent: ANDROID } }[look])),
     T('a cleaner look: note, plain rows, link and day from the form', async h => {
       const icon = await h.p.locator('.ttl [data-act=find]').boundingBox(); assert(icon.width >= 44 && icon.height >= 44); assert.equal(await h.p.locator('#find').count(), 0); await h.shot('v15-home');
       await h.tap('.ttl [data-act=find]'); assert.equal(await h.p.evaluate(() => document.activeElement.id), 'find'); assert.equal(await h.p.getAttribute('#find', 'placeholder'), '喵喵喵，找什么？'); await h.shot('v15-find'); await h.tap('.ttl [data-act=find]'); assert.equal(await h.p.locator('#find').count(), 0);

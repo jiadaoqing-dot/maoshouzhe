@@ -1,5 +1,7 @@
 package app.maoshouzhe;
 
+import java.util.Locale;
+import android.content.res.Configuration;
 import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
@@ -231,6 +233,20 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void testNotify() { Reminders.show(MainActivity.this, "通知是通的", "东西快用完或快过期时，会这样叫你。", "remind"); }
+        /** For the hidden Pixel look: whether the phone is dark, and the colours Android takes from the wallpaper (12 up). */
+        @JavascriptInterface public String palette() {
+            boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            StringBuilder s = new StringBuilder("{\"dark\":" + dark);
+            if (Build.VERSION.SDK_INT >= 31) {
+                String[] names = { "accent1", "accent2", "accent3", "neutral1", "neutral2" };
+                int[] tones = { 0, 10, 50, 100, 200, 600, 700, 800, 900 };
+                for (String n : names) for (int t : tones) {
+                    int id = getResources().getIdentifier("system_" + n + "_" + t, "color", "android");
+                    if (id != 0) s.append(String.format(Locale.ROOT, ",\"%c%c_%d\":\"#%06x\"", n.charAt(0), n.charAt(n.length() - 1), t, getColor(id) & 0xffffff));
+                }
+            }
+            return s.append('}').toString();
+        }
         @JavascriptInterface public void setLook(String color, String k) {
             if (!color.matches("#[0-9a-f]{6}") || !k.matches("[a-l]")) return;
             runOnUiThread(() -> { cat = k; int c = Color.parseColor(color); root.setBackgroundColor(c); barIcons(c); getPreferences(0).edit().putInt("color", c).apply(); });
