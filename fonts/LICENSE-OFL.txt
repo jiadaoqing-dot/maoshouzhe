@@ -1,4 +1,4 @@
-Copyright © 2020 LXGW (Xiaolai SC). Subset to GB2312 for this app.
+Copyright © 2020 LXGW (Xiaolai SC). Subsets for this app: GB2312, and what Big5 and Cantonese add to it.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

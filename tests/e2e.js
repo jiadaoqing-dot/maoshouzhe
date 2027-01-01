@@ -311,6 +311,24 @@ let fails = 0;
       assert(await h.p.evaluate(() => N.parts.length > 1 && N.parts.every(s => s.isWellFormed()) && JSON.parse(N.parts.join('')).items.some(x => x.place.length === 600000)));
     }),
     T('clearing the date says what happened', async h => { await h.go('item-demo-i5'); await h.btn('用完了'); await h.p.fill('#u-date', ''); await h.has('要有个日期，先记成今天'); assert.equal(await h.p.inputValue('#u-date'), L.today()); await h.btn('先不买'); }),
+    // A character the font lacks is drawn with the phone's own, in the middle of a word. The browser is asked which font drew each one
+    T('the handwriting font has Traditional Chinese too', async h => {
+      const cdp = await h.c.newCDPSession(h.p); await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
+      const drawn = async text => {
+        await h.p.evaluate(async t => { let d = document.querySelector('#probe'); if (!d) { d = document.createElement('div'); d.id = 'probe'; d.className = 'hand'; document.body.append(d); } d.textContent = t; d.offsetWidth; const frame = () => new Promise(requestAnimationFrame); await frame(); await frame(); while ([...document.fonts].some(f => f.status === 'loading')) await frame(); await document.fonts.ready; }, text);
+        const { root } = await cdp.send('DOM.getDocument'), { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#probe' });
+        return (await cdp.send('CSS.getPlatformFontsForNode', { nodeId })).fonts.filter(f => !f.isCustomFont).map(f => `${f.familyName}: ${f.glyphCount}`);
+      };
+      // a font file that is on its way shows the phone's characters meanwhile: asked again until it is there, or it never comes
+      const foreign = async text => { let f; for (let i = 0; i < 20; i++) { f = await drawn(text); if (!f.length) break; await h.p.waitForTimeout(250); } return f; };
+      const loaded = () => h.p.evaluate(() => [...document.fonts].filter(f => f.status === 'loaded').length);
+      await foreign('浴室厨房杂物猫收着'); const before = await loaded();   // Simplified alone does not fetch the second file
+      assert.deepEqual(await foreign('韓娛專輯 &Team周邊 泰娛 貓收著 收納盒'), []); assert.equal(await loaded(), before + 1);
+      // every character of the two everyday lists: GB2312 and Big5, and what is written in Cantonese
+      const all = await h.p.evaluate(() => [['gbk', 0xb0, 0xf7, 0xa1, 0xfe], ['big5', 0xa4, 0xf9, 0x40, 0xfe]].map(([name, a, z, from, to]) => { const d = new TextDecoder(name); let s = ''; for (let i = a; i <= z; i++) for (let j = from; j <= to; j++) s += d.decode(new Uint8Array([i, j])); return [...new Set(s)].filter(c => /[\u4e00-\u9fff]/.test(c)).join(''); }).join(''));
+      assert(all.length > 18000, 'only ' + all.length);
+      assert.deepEqual(await foreign(all + '嘅咗喺哋嚟嗰啲冇睇攞嘢唔啱咁噉嗮'), []);
+    }),
     T('search', async h => {
       const names = () => h.p.locator('#found .it b:first-child').allInnerTexts();
       await h.find('电池'); await h.has('找到1件'); assert.equal(await h.p.locator('.bx').first().isVisible(), false); await h.shot('search'); await h.tap('#found .it'); await h.p.waitForSelector('.act'); assert.equal(await h.txt('h1'), '五号电池');
