@@ -263,6 +263,16 @@ let fails = 0;
       await h.find('牛奶'); await h.tap('nav [data-go=home]'); await h.p.waitForFunction(() => !document.querySelector('#find') && document.querySelector('.bx').offsetHeight);
       await h.find('牛奶'); await h.tap('nav [data-go=remind]'); await h.has('提前7天'); await h.tap('nav [data-go=home]'); await h.p.waitForSelector('.bx'); assert.equal(await h.p.locator('#find').count(), 0);
     }),
+    ...['cream', 'native'].map(look => T(`the last thing is deleted in the middle of a search (${look})`, async h => {
+      // only one thing is left in the house
+      await h.p.evaluate(async ios => { const s = await DB.get('meta', 'settings'), all = await DB.all('items'); await DB.write(t => { all.filter(x => x.id !== 'demo-i5').forEach(x => t.items.delete(x.id)); t.meta.put({ ...s, ios, met: true }); }); }, look === 'native');
+      await h.p.reload(); await h.p.waitForSelector(`html[data-look=${look}] [data-act=find]`);
+      await h.btn('找东西'); await h.p.fill('#find', '牛奶'); await h.tap('#found .it'); await h.p.waitForSelector('.act');
+      if (look === 'native') { await h.btn('编辑或删除'); await h.tap('dialog button[data-v=del]'); } else await h.btn('删除');
+      await h.tap('dialog button[data-v=y]'); await h.has('删掉了'); await h.btn('返回'); await h.p.waitForFunction(() => location.hash === '#home' && document.querySelector('#rest'));
+      await h.shot('last-deleted-' + look);
+      assert.deepEqual(await h.p.evaluate(() => [!!document.querySelector('#find'), document.querySelector('#rest').hidden]), [false, false]);
+    }, look === 'native' ? { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' } : {})),
     T('a cleaner look: note, plain rows, link and day from the form', async h => {
       const icon = await h.p.locator('.ttl [data-act=find]').boundingBox(); assert(icon.width >= 44 && icon.height >= 44); assert.equal(await h.p.locator('#find').count(), 0); await h.shot('v15-home');
       await h.tap('.ttl [data-act=find]'); assert.equal(await h.p.evaluate(() => document.activeElement.id), 'find'); assert.equal(await h.p.getAttribute('#find', 'placeholder'), '喵喵喵，找什么？'); await h.shot('v15-find'); await h.tap('.ttl [data-act=find]'); assert.equal(await h.p.locator('#find').count(), 0);

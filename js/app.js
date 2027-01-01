@@ -235,7 +235,6 @@
   const ios = window.IOS({ esc, photo, state, boxOf, inBox, alertsOf, tags, row, showDate, inDays, daysTo, butler: () => CATS[state.set.cat], front, sorted, homeTip, backupTip, demoTip, hasDemo, days, keep, more: x => itemMore(x), buttons: itemButtons,
     money: L.money, canPutBack: x => canPutBack(x), ratio: x => ratios.get(x.photo) || 1.16, finding: () => finding, query: () => query });
   function pageIOS(p, hit) {
-    if (p === 'home' && !state.items.length) endFind();
     if (p === 'remind') { pageRemind(); view.innerHTML = `${ios.bar('提醒', { big: true })}<div class="pg">${view.innerHTML}</div>`; } else view.innerHTML = (ios.pages[p] || ios.pages.home)(hit);
     if (finding && $('#found')) found();
   }
@@ -248,6 +247,7 @@
   function render() {
     let [p, id] = route(), hit;
     if (p === 'box' && !(hit = boxOf(id)) || p === 'item' && !(hit = itemOf(id))) p = 'home';
+    if (p === 'home' && !state.items.length) endFind();   // nothing left to search, in every look
     const key = p + (hit ? id : '');
     if (shown && shown !== key) scrolls[shown] = render.y || 0;
     const plain = look() === 'native';
