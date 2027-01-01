@@ -13,9 +13,13 @@ let fails = 0;
     const c = await b.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, locale: 'zh-CN', acceptDownloads: true, reducedMotion: 'reduce', serviceWorkers: 'block', ...o });
     const p = await c.newPage(), errs = [], ext = []; p.setDefaultTimeout(8000);
     p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text())); p.on('request', r => { if (!/^(http:\/\/localhost|blob:|data:)/.test(r.url())) ext.push(r.url()); });
+    // waitForFunction does not ask again when handed a promise: it returns at once, even for false. Stored data is waited for with h.until
+    const wait = p.waitForFunction.bind(p);
+    p.waitForFunction = (fn, ...a) => { if (/\basync\b|\.then\(|\bDB\./.test(String(fn))) throw new Error('use h.until for this: ' + fn); return wait(fn, ...a); };
     const h = {
       p, c, tap: s => p.locator(s).first().tap(), btn: t => p.getByRole('button', { name: t }).last().tap(), txt: s => p.locator(s).first().innerText(),
       has: t => p.getByText(t).first().waitFor(), go: x => p.goto(base + '#' + x), shot: n => out && p.waitForTimeout(350).then(() => p.screenshot({ path: `${out}/${n}.png` })),
+      until: async fn => { for (let i = 0; i < 160; i++) { if (await p.evaluate(fn)) return; await p.waitForTimeout(50); } throw new Error('never came true: ' + fn); },
       draft: async f => { for (let i = 0; i < 60; i++) { const t = await p.evaluate(() => DB.get('meta', 'draft')); if (t && f(t)) return; await p.waitForTimeout(50); } throw new Error('draft: ' + f); },
       find: async q => { if (!await p.locator('#find').count()) await p.locator('.ttl [data-act=find]').tap(); await p.fill('#find', q); },
       item: name => p.evaluate(n => DB.all('items').then(a => a.find(x => x.name === n)), name)
@@ -96,7 +100,7 @@ let fails = 0;
       await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '自己的'); await h.btn('收好'); await h.p.fill('#b-name', '我的盒子'); await h.btn('好了'); await h.has('收好了');
       await h.go('set'); await h.btn('浅粉'); await h.p.waitForSelector('[data-v=pink][aria-pressed=true]'); await h.p.setInputFiles('#importFile', { name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('oops') }); await h.has('导入不了'); await h.btn('知道了');
       await h.p.setInputFiles('#importFile', file); await h.btn('合并'); await h.has('导入好了'); assert.equal(await h.p.evaluate(() => DB.all('items').then(a => a.length)), 9); assert.equal(await h.p.evaluate(() => document.documentElement.dataset.look), 'pink');
-      await h.go('set'); await h.p.setInputFiles('#importFile', file); await h.btn('用备份替换'); await h.tap('dialog button[data-v=y]'); await h.p.waitForFunction(() => DB.all('items').then(a => a.length === 8)); await h.p.waitForSelector('html[data-look=matcha]'); assert.deepEqual(await h.p.evaluate(async () => [await DB.all('items'), await DB.all('boxes'), await Promise.all((await DB.all('photos')).map(async p => [p.id, p.buf.byteLength, p.type]))]), before); assert.equal(await h.p.evaluate(() => document.documentElement.dataset.look), 'matcha');
+      await h.go('set'); await h.p.setInputFiles('#importFile', file); await h.btn('用备份替换'); await h.tap('dialog button[data-v=y]'); await h.until(() => DB.all('items').then(a => a.length === 8)); await h.p.waitForSelector('html[data-look=matcha]'); assert.deepEqual(await h.p.evaluate(async () => [await DB.all('items'), await DB.all('boxes'), await Promise.all((await DB.all('photos')).map(async p => [p.id, p.buf.byteLength, p.type]))]), before); assert.equal(await h.p.evaluate(() => document.documentElement.dataset.look), 'matcha');
       await h.p.waitForFunction(() => [...document.querySelectorAll('.bx img')].length > 5 && [...document.querySelectorAll('.bx img')].every(i => i.naturalWidth)); await h.shot('matcha-home');
     }),
     T('edited examples and own items survive clearing', async h => {
@@ -107,7 +111,7 @@ let fails = 0;
       await h.go('item-demo-i4'); await h.tap('[data-act=edit]'); await h.p.fill('#f-name', '我的豆子'); await h.btn('保存'); await h.has('改好了');
       await h.go('set'); await h.p.setInputFiles('#importFile', file); await h.btn('合并'); await h.has('这里都有了'); assert.equal(await h.p.evaluate(() => DB.get('items', 'demo-i4').then(x => x.name)), '我的豆子');
       await h.p.evaluate(() => DB.write(s => { s.items.clear(); s.boxes.clear(); s.photos.clear(); })); await h.p.reload(); await h.p.waitForSelector('[data-act=add]'); await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '药');
-      assert.match(await h.txt('#f-box'), /还没有盒子/); await h.p.selectOption('#f-box', '+'); await h.p.locator('dialog input').last().fill('药箱'); await h.p.locator('dialog').last().locator('button.solid').tap(); await h.p.waitForFunction(() => document.querySelectorAll('dialog').length === 1); await h.btn('收好'); await h.p.waitForFunction(() => DB.all('items').then(a => a.length === 1));
+      assert.match(await h.txt('#f-box'), /还没有盒子/); await h.p.selectOption('#f-box', '+'); await h.p.locator('dialog input').last().fill('药箱'); await h.p.locator('dialog').last().locator('button.solid').tap(); await h.p.waitForFunction(() => document.querySelectorAll('dialog').length === 1); await h.btn('收好'); await h.until(() => DB.all('items').then(a => a.length === 1));
     }),
     T('iPhone: home screen tip, backup through the share sheet', async h => {
       await h.p.addInitScript(() => { navigator.canShare = d => d.files.length === 1; navigator.share = async d => { if (window.NO) throw new DOMException('', 'AbortError'); window.S = [d.files[0].name, d.files[0].type, await d.files[0].text(), navigator.userActivation.isActive]; }; });
@@ -204,7 +208,7 @@ let fails = 0;
       const set = o => h.p.evaluate(async o => { const s = await DB.get('meta', 'settings'); await DB.write(t => t.meta.put(Object.assign(s, o))); }, o), get = () => h.p.evaluate(() => DB.get('meta', 'settings')), tip = () => h.p.locator('#tip-backup').count();
       const again = async () => { await h.go('home'); await h.p.reload(); await h.p.waitForSelector('.bx'); }, ago = n => L.addDays(L.today(), -n);
       await set({ since: ago(99) }); await again(); assert.equal(await tip(), 0); await set({ since: '' });   // only examples: nothing to lose
-      await again(); await h.go('item-demo-i4'); await h.tap('[data-act=edit]'); await h.btn('保存'); await h.has('改好了'); await h.p.waitForFunction(async () => (await DB.get('meta', 'settings')).since); assert.equal((await get()).since, L.today());
+      await again(); await h.go('item-demo-i4'); await h.tap('[data-act=edit]'); await h.btn('保存'); await h.has('改好了'); await h.until(async () => (await DB.get('meta', 'settings')).since); assert.equal((await get()).since, L.today());
       await set({ since: ago(6) }); await again(); assert.equal(await tip(), 0); await set({ since: ago(7) }); await again(); await h.has('还没有备份过'); await h.shot('backup-tip');
       await h.btn('过几天再说'); await h.has('7天后再说'); assert.equal(await tip(), 0); await again(); assert.equal(await tip(), 0);
       await set({ later: L.today(), backup: ago(31) }); await again(); await h.has('已经31天没备份了'); await Promise.all([h.p.waitForEvent('download'), h.btn('现在备份')]); await h.has('备份导出了'); assert.equal(await tip(), 0); assert.equal((await get()).backup, L.today());
@@ -313,7 +317,7 @@ let fails = 0;
       await h.p.evaluate(() => DB.write(s => s.meta.put({ id: 'draft', item: 'x', isNew: true, fields: { name: '旧草稿' } }))); await h.p.waitForFunction(() => !document.querySelector('dialog'));
       const big = JSON.stringify({ app: 'home-stash', version: 1, boxes: [{ id: 'b', name: '大盒' }], items: [], photos: [{ id: 'p', data: 'data:image/jpeg;base64,' + 'A'.repeat(12e5) }] });
       await h.p.setInputFiles('#importFile', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(big) }); await h.has('导入这个备份？'); await h.btn('用备份替换'); await h.p.waitForTimeout(300); if (await h.p.locator('dialog[open] button', { hasText: /^替换$/ }).count()) await h.btn('替换');
-      await h.p.waitForFunction(() => DB.all('boxes').then(a => a.length === 1 && a[0].name === '大盒')); assert(!await h.p.evaluate(() => DB.get('meta', 'draft')));
+      await h.until(() => DB.all('boxes').then(a => a.length === 1 && a[0].name === '大盒')); assert(!await h.p.evaluate(() => DB.get('meta', 'draft')));
     }),
     // Items of the user's own, then a fresh start of the app on a chosen day
     ...[
