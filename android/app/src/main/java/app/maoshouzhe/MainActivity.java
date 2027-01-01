@@ -175,7 +175,7 @@ public class MainActivity extends Activity {
         super.onStop();
         if (cat.isEmpty() || picking != null || saving || away) return;
         PackageManager m = getPackageManager();
-        for (String pass : new String[] { "on", "off" }) for (String k : new String[] { "a", "b", "c", "d", "e", "f", "g", "h" }) {
+        for (String pass : new String[] { "on", "off" }) for (String k : new String[] { "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l" }) {
             boolean want = k.equals(cat); if (want != pass.equals("on")) continue;
             ComponentName n = new ComponentName(this, "app.maoshouzhe.Icon_" + k);
             int now = m.getComponentEnabledSetting(n), to = want ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
@@ -232,7 +232,7 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void testNotify() { Reminders.show(MainActivity.this, "通知是通的", "东西快用完或快过期时，会这样叫你。", "remind"); }
         @JavascriptInterface public void setLook(String color, String k) {
-            if (!color.matches("#[0-9a-f]{6}") || !k.matches("[a-h]")) return;
+            if (!color.matches("#[0-9a-f]{6}") || !k.matches("[a-l]")) return;
             runOnUiThread(() -> { cat = k; int c = Color.parseColor(color); root.setBackgroundColor(c); barIcons(c); getPreferences(0).edit().putInt("color", c).apply(); });
         }
     }

@@ -301,7 +301,21 @@ let fails = 0;
       await h.go('item-demo-i5'); await h.btn('用完了'); await h.btn('点错了，撤销'); await h.has('草莓又抱回来了'); await h.p.reload(); await h.go('home'); await h.p.getByRole('button', { name: '摸摸草莓' }).waitFor();
       await h.go('set'); const [d] = await Promise.all([h.p.waitForEvent('download'), h.btn('导出备份')]); assert.equal(L.readBackup(fs.readFileSync(await d.path(), 'utf8')).settings.cat, 'h');
     }),
-    ...['bacd', 'efgh'].map(set => T('animation, ' + set, async h => {
+    T('the cats with a coat: look, words, icons, teeth, backup', async h => {
+      const coat = { i: '#eda254', j: '#93705c', k: '#5a4134', l: '#b28a62' };
+      for (const [k, n] of [['i', '橘猫'], ['j', '布偶猫'], ['k', '暹罗猫'], ['l', '缅因猫']]) {
+        await h.go('set'); await h.p.getByRole('button', { name: n }).tap(); await h.p.waitForSelector(`[data-v=${k}][aria-pressed=true]`); assert.equal(await h.p.locator('link[rel=manifest]').getAttribute('href'), `app-${k}.webmanifest`);
+        for (const u of [`icons/${k}-192.png`, `icons/${k}-512.png`, `app-${k}.webmanifest`]) assert.equal(await h.p.evaluate(u => fetch(u).then(r => r.status), u), 200, u);
+        if (k === 'l') await h.shot('coat-set'); await h.go('home'); const say = await h.txt('.say'); await h.p.getByRole('button', { name: '摸摸猫' }).tap(); await h.p.waitForFunction(t => document.querySelector('.say').textContent !== t, say); await h.shot('coat-' + k);
+        for (const look of ['cream', 'pixel']) {   // every drawing is there, in its own colour, also in square dots
+          await h.p.evaluate(async t => { const s = await DB.get('meta', 'settings'); await DB.write(o => o.meta.put({ ...s, theme: t })); }, look); await h.go('item-demo-i6'); await h.p.reload(); assert(await h.p.evaluate(k => ['big_', 'peek_', 'walk0_', 'walk1_'].every(d => ART[d + k].includes('#2b211d') && !PIXART[d + k].includes('#2b211d')), k), 'outline of ' + k); assert((await h.p.evaluate(k => ['big_', 'peek_', 'walk0_', 'walk1_'].map(d => [ART[d + k], PIXART[d + k]]).flat(), k)).every(a => a.includes(coat[k])), k);
+          await h.p.getByRole('button', { name: '用完了', exact: true }).tap(); await h.p.waitForSelector('.stage .fang path'); assert.equal(await h.p.evaluate(() => document.querySelectorAll('.stage svg').length - [...document.querySelectorAll('.stage svg')].filter(s => s.children.length && !s.textContent.includes('undefined')).length), 0); assert(await h.p.evaluate(() => document.querySelector('.stage .fang').innerHTML.includes('#fffaf0'))); await h.shot(`coat-${k}-${look}`);
+          await h.btn('点错了，撤销'); await h.has('猫又叼回来了');
+        }
+      }
+      await h.go('set'); const [d] = await Promise.all([h.p.waitForEvent('download'), h.btn('导出备份')]); assert.equal(L.readBackup(fs.readFileSync(await d.path(), 'utf8')).settings.cat, 'l');
+    }),
+    ...['bacd', 'efgh', 'ijkl'].map(set => T('animation, ' + set, async h => {
       for (const c of set) { await h.p.evaluate(async c => { const s = await DB.get('meta', 'settings'); s.cat = c; await DB.write(o => o.meta.put(s)); }, c); await h.go('item-demo-i6'); await h.p.reload(); await h.p.getByRole('button', { name: '用完了', exact: true }).tap(); await h.p.waitForTimeout(1250); await h.p.screenshot({ path: out ? `${out}/anim-${c}.png` : undefined }); await h.has(/^还剩\d份/); await h.btn('先不买'); await h.p.waitForFunction(() => !document.querySelector('dialog')); }
     }, { reducedMotion: 'no-preference' })),
     T('photos of the first version are repaired', async h => {
