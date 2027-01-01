@@ -22,6 +22,9 @@
   const inFrame = window.top !== window;
   const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const onHome = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  if (iOS) document.documentElement.classList.add('ios');   // iPhone habits in app.css
+  document.addEventListener('touchstart', () => {}, { passive: true });   // without a touch listener Safari never shows a button as pressed
+  const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
   let dl; const downloads = () => dl || (dl = window.claude && window.claude.use ? window.claude.use('downloads').catch(() => null) : null);
 
   /* ---------- small helpers ---------- */
@@ -59,8 +62,16 @@
       let dirty = false, result, asking = false;
       d.addEventListener('input', () => { dirty = true; });
       const close = v => { result = v; dirty = false; d.close(); };
+      let leaving = false;
+      // slides out first; what was chosen with a button inside closes at once
+      const slideAway = () => {
+        if (still()) return close();
+        leaving = true;
+        d.animate({ transform: 'translateY(100%)' }, { duration: 200, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' }).finished.then(() => close(), () => close());
+      };
       const leave = async () => {
-        if (!dirty) return close();
+        if (leaving) return;
+        if (!dirty) return slideAway();
         if (asking) return; asking = true;
         const a = await ask('刚填的内容不要了吗？', '', [['drop', '不要了'], ['', '继续填']]); asking = false;
         if (a) close();
@@ -70,8 +81,24 @@
       d.addEventListener('close', e => { if (e.target !== d) return; if ($('#toast', d)) document.body.append($('#toast')); d.remove(); done(result); setTimeout(openShare); });
       setup && setup(d, close, () => { dirty = true; });
       fillPhotos(d); d.showModal();
-      const h = $('h2', d); h.tabIndex = -1; h.style.outline = 'none'; h.focus();   // no keyboard popping up by itself
+      if (iOS) pullDown(d, leave);
+      const h = $('h2', d); h.tabIndex = -1; h.style.outline = 'none'; h.focus({ preventScroll: true });   // no keyboard popping up by itself
     });
+  }
+  // iPhone: a sheet is pulled down by its top to close it. Far enough or fast enough closes, else it goes back.
+  function pullDown(d, leave) {
+    const top = $('.hd1', d); let from = null, dy = 0;
+    top.addEventListener('pointerdown', e => { if (from || !e.isPrimary || e.button || d.scrollTop > 0 || e.target.closest('button')) return; from = { y: e.clientY, t: e.timeStamp }; dy = 0; top.setPointerCapture(e.pointerId); });
+    top.addEventListener('pointermove', e => { if (!from) return; dy = Math.max(0, e.clientY - from.y); d.style.transition = 'none'; d.style.transform = dy ? `translateY(${dy}px)` : ''; });
+    const end = e => {
+      if (!from) return;
+      const go = e.type === 'pointerup' && (dy > 100 || dy > 30 && dy / (e.timeStamp - from.t) > .3);
+      from = null; d.style.transition = '';
+      if (go) leave();
+      // a sheet that stays (pulled a little, or it asks first) goes back up
+      d.style.transform = '';
+    };
+    top.addEventListener('pointerup', end); top.addEventListener('pointercancel', end);
   }
   const ask = (title, text, buttons) => sheet(title, `${text ? `<p>${esc(text)}</p>` : ''}<div class="stack" style="margin-top:16px">${buttons.map(([v, t], i) => `<button class="wide ${i ? '' : 'solid'}" data-v="${v}">${esc(t)}</button>`).join('')}</div>`,
     (d, close) => $$('[data-v]', d).forEach(b => b.onclick = () => close(b.dataset.v)));

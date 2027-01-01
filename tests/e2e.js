@@ -120,6 +120,33 @@ let fails = 0;
       await h.p.evaluate(() => { window.NO = true; }); await h.btn('导出备份'); await h.btn('保存备份'); await h.has('没有保存文件');
       await h.p.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true })); await h.go('home'); await h.p.reload(); await h.p.waitForSelector('.bx'); assert.equal(await h.p.locator('#tip-home').count(), 0); await h.go('set'); await h.has('删掉桌面图标');
     }, { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' }),
+    ...['iPhone', 'Android'].map(os => T(`${os}: sheets slide, ${os === 'iPhone' ? 'and are pulled down to close' : 'and are not pulled down'}`, async h => {
+      const iphone = os === 'iPhone', cdp = await h.c.newCDPSession(h.p), open = () => h.p.locator('dialog').count();
+      const moving = () => h.p.evaluate(() => document.querySelector('dialog').getAnimations().map(a => a.animationName || 'closing'));
+      const settle = () => h.p.waitForFunction(() => [...document.querySelectorAll('dialog')].every(d => !d.getAnimations().length));
+      // a real finger on the title of the top sheet
+      const pull = async dy => {
+        await settle(); const b = await h.p.locator('dialog h2').last().boundingBox(), x = b.x + 10, y = b.y + b.height / 2;
+        const touch = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: at }] });
+        await touch('touchStart', y); for (let i = 1; i <= 5; i++) await touch('touchMove', y + dy * i / 5); await touch('touchEnd');
+      };
+      assert.equal(await h.p.evaluate(() => document.documentElement.classList.contains('ios')), iphone);
+      await h.btn('收进来'); assert.deepEqual(await moving(), ['sheet-up']); await settle(); await h.shot('sheet-' + os);
+      await pull(25); await settle(); assert.equal(await open(), 1);   // a nudge: stays, and back where it was
+      assert.equal(await h.p.evaluate(() => getComputedStyle(document.querySelector('dialog')).transform), 'none');
+      await pull(220);
+      if (!iphone) { await h.p.waitForTimeout(400); assert.equal(await open(), 1); await h.btn('关闭'); assert.deepEqual(await moving(), ['closing']); }
+      await h.p.waitForFunction(() => !document.querySelector('dialog'));
+      // something typed: pulling down asks first
+      await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '毛巾');
+      if (iphone) await pull(220); else await h.btn('关闭');
+      await h.has('刚填的内容不要了吗'); await h.btn('继续填'); await h.p.waitForFunction(() => document.querySelectorAll('dialog').length === 1); await settle();
+      assert.equal(await h.p.inputValue('#f-name'), '毛巾'); assert.equal(await h.p.evaluate(() => getComputedStyle(document.querySelector('dialog')).transform), 'none');
+      await h.btn('收好'); await h.has('收好了'); assert((await h.item('毛巾')));
+    }, { reducedMotion: 'no-preference', ...(os === 'iPhone' && { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' }) })),
+    T('less motion: sheets appear and go without sliding', async h => {
+      await h.btn('收进来'); assert.equal(await h.p.evaluate(() => document.querySelector('dialog').getAnimations().length), 0); await h.btn('关闭'); assert.equal(await h.p.locator('dialog').count(), 0);
+    }),
     T('an example with own content survives clearing, a tried one does not', async h => {
       await h.go('item-demo-i3'); await h.p.locator('.lk', { hasText: '示例店甲' }).getByText('改价格').tap(); await h.p.fill('#l-total', '19.9'); await h.btn('记下新价格'); await h.has('降价了'); assert.equal((await h.item('卷纸')).demo, false);
       await h.go('item-demo-i5'); await h.btn('用完了'); await h.btn('先不买'); await h.p.waitForFunction(() => !document.querySelector('dialog')); assert.equal((await h.item('牛奶')).demo, true);
