@@ -5,8 +5,8 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
   // The pixel look has its own square-dot copy of the drawings
-  const svg = (k, vb = '0 0 512 512', c = '') => `<svg class="${c}" viewBox="${vb}" aria-hidden="true">${state.set.theme === 'pixel' && window.PIXART[k] || ART[k]}</svg>`;
-  const icon = n => svg('i_' + n, '0 0 512 512', 'i');
+  const svg = (k, vb = '0 0 512 512', c = '') => `<svg class="${c}" viewBox="${vb}" aria-hidden="true">${look() === 'pixel' && window.PIXART[k] || ART[k]}</svg>`;
+  const icon = n => look() === 'native' && ios.has(n) ? ios.icon(n) : svg('i_' + n, '0 0 512 512', 'i');
   const rule = () => `<svg class="rule" viewBox="0 0 1000 20" preserveAspectRatio="none" aria-hidden="true">${ART.rule}</svg>`;
   // name, colour of the page (also of the system bars), and the small picture of it in the settings
   const LOOKS = { cream: ['米白', '#f6eedc'], pink: ['浅粉', '#f9dcdc'], matcha: ['抹茶绿', '#d3dfb4'],
@@ -24,6 +24,7 @@
   const onHome = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   if (iOS) document.documentElement.classList.add('ios');   // iPhone habits in app.css
   document.addEventListener('touchstart', () => {}, { passive: true });   // without a touch listener Safari never shows a button as pressed
+  const look = () => iOS && state.set.ios ? 'native' : state.set.theme;   // ios: the hidden look is on; the chosen one stays as it was, also in backups
   const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
   let dl; const downloads = () => dl || (dl = window.claude && window.claude.use ? window.claude.use('downloads').catch(() => null) : null);
 
@@ -37,7 +38,7 @@
   const put = (...items) => DB.write(s => items.forEach(x => s.items.put(x)));
   const saveSet = () => DB.write(s => s.meta.put(state.set));
   let toastT;
-  function toast(msg) { const t = $('#toast'), d = $$('dialog[open]').pop(); (d || document.body).append(t); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => { t.classList.remove('on'); }, 2800); }
+  function toast(msg, ms = 2800) { const t = $('#toast'), d = $$('dialog[open]').pop(); (d || document.body).append(t); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => { t.classList.remove('on'); }, ms); }
   const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { console.error(e); toast(e && e.name === 'QuotaExceededError' ? '手机空间不够，没有保存成功。' : '没有保存成功，请再试一次。'); await load(); render(); } };
 
   const urls = new Map();
@@ -100,7 +101,7 @@
     };
     top.addEventListener('pointerup', end); top.addEventListener('pointercancel', end);
   }
-  const ask = (title, text, buttons) => sheet(title, `${text ? `<p>${esc(text)}</p>` : ''}<div class="stack" style="margin-top:16px">${buttons.map(([v, t], i) => `<button class="wide ${i ? '' : 'solid'}" data-v="${v}">${esc(t)}</button>`).join('')}</div>`,
+  const ask = (title, text, buttons) => sheet(title, `${text ? `<p>${esc(text)}</p>` : ''}<div class="stack" style="margin-top:16px">${buttons.map(([v, t], i) => `<button class="wide ${i ? '' : 'solid'}${/^(删|清空|替换|连\d|用备份替换|不要了)/.test(t) ? ' danger' : ''}" data-v="${v}">${esc(t)}</button>`).join('')}</div>`,
     (d, close) => $$('[data-v]', d).forEach(b => b.onclick = () => close(b.dataset.v)));
 
   /* ---------- pages ---------- */
@@ -109,7 +110,7 @@
     expiring: a => [a.days ? `${a.days}天后过期` : '今天过期', 0], low: a => [a.days > 0 ? `大约${a.days}天后用完` : '差不多该用完了', 0]
   };
   const alertsOf = x => L.alerts(x, L.today(), lead());
-  const tags = x => alertsOf(x).map(a => { const [t, on] = TAG[a.type](a); return `<span class="tag ${on ? 'on' : ''}">${t}</span>`; }).join('');
+  const tags = (x, only = () => true) => alertsOf(x).filter(a => only(a)).map(a => { const [t, on] = TAG[a.type](a); return `<span class="tag ${on ? 'on' : ''}">${t}</span>`; }).join('');
   const row = (x, where) => `<button class="card it" data-go="item-${x.id}">${photo(x)}<span><b>${esc(x.name)}</b>${where ? `<span class="soft line">${esc([boxOf(x.boxId)?.name, x.place].filter(Boolean).join('，'))}</span>` : ''}<span class="tags">${tags(x)}</span></span><span class="qty num"><span class="sr">剩</span><b>${x.qty}</b></span></button>`;
   const LINES = {
     b: ['空瓶子放着别动，我来收。', '没有空瓶子。我先闻闻快递箱。', '家里很满，我很闲。'],
@@ -133,27 +134,30 @@
     const d = L.backupDay(state.items, state.set); if (!d || d > L.today()) return '';
     return `<div class="tip" id="tip-backup"><b>${state.set.backup ? `已经${-daysTo(state.set.backup)}天没备份了` : '还没有备份过'}</b><p>东西和照片只存在这台设备里，丢了或坏了就找不回来。</p><div class="row"><button class="solid" data-act="export">${icon('down')}现在备份</button><button data-act="backupLater">过几天再说</button></div></div>`;
   }
+  const homeTip = () => iOS && !onHome && !inFrame ? `<div class="tip" id="tip-home"><b>先把${who()}请到桌面，再开始用</b><p>点 Safari 的分享按钮，选“添加到主屏幕”，以后从桌面图标打开。留在这个网页里记的东西，过一阵可能会被 Safari 清掉，也不会带到桌面版里。</p></div>` : '';
+  const hasDemo = () => state.items.some(x => x.demo) || state.boxes.some(b => b.demo);
+  const demoTip = () => hasDemo() ? '<div class="demo tip"><p>现在放的是示例，随便点着玩。</p><button data-act="clearDemo">清空示例</button></div>' : '';
+  const front = xs => xs.slice().sort((p, q) => !!q.photo - !!p.photo || q.created - p.created).slice(0, 3);   // the ones that look out of a box
   function pageHome() {
-    if (!state.items.length) endFind();
     const al = state.items.map(alertsOf).flat(), n = (...t) => al.filter(a => t.includes(a.type)).length;
     const parts = [[n('low'), '快用完'], [n('expiring'), '快过期'], [n('expired'), '已过期'], [n('buy', 'out'), '该买']].filter(p => p[0]);
     const lines = LINES[state.set.cat];
-    const hasDemo = state.items.some(x => x.demo) || state.boxes.some(b => b.demo);
     const boxes = state.boxes.map(b => {
-      const xs = inBox(b.id), show = xs.slice().sort((p, q) => !!q.photo - !!p.photo || q.created - p.created).slice(0, 3), warn = xs.filter(x => alertsOf(x).length).length;
+      const xs = inBox(b.id), show = front(xs), warn = xs.filter(x => alertsOf(x).length).length;
       return `<button class="bx" data-go="box-${b.id}" aria-label="${esc(b.name)}，${xs.length}件${warn ? `，${warn}件要留意` : ''}">${svg('bb' + b.look, '0 0 400 340')}<span class="in" data-n="${show.length}">${show.map(x => photo(x)).join('') || svg('peek_' + state.set.cat, '95 40 320 265', 'peek')}</span>${svg('bf' + b.look, '0 0 400 340')}<span class="lb"><span class="hand${b.name.length > 5 ? ' long' : ''}">${esc(b.name)}</span><span class="soft">${xs.length ? xs.length + '件' : '空的，除了' + who()}${warn ? ` <b class="tag on">${warn}件留意</b>` : ''}</span></span></button>`;
     }).join('');
     view.innerHTML = `<div class="hero"><div><div class="ttl"><h1>猫收着</h1>${state.items.length ? `<button class="bare" data-act="find" aria-label="找东西" aria-expanded="${finding}">${icon('search')}</button>` : ''}</div><p class="say" aria-live="polite">${esc(lines[lineNo % lines.length])}</p></div><button class="cat" data-act="purr" aria-label="摸摸${who()}">${svg('big_' + state.set.cat)}</button></div>${rule()}
       ${finding ? `<div class="find">${icon('search')}<input id="find" type="search" enterkeyhint="search" autocomplete="off" maxlength="60" aria-label="找东西" placeholder="${isCat() ? '喵喵喵' : `${who()}帮你找`}，找什么？" value="${esc(query)}"><button class="bare" data-act="find" aria-label="关闭搜索">${icon('close')}</button></div>` : ''}<div id="found" hidden></div><div id="rest">
-      ${iOS && !onHome && !inFrame ? `<div class="tip" id="tip-home"><b>先把${who()}请到桌面，再开始用</b><p>点 Safari 的分享按钮，选“添加到主屏幕”，以后从桌面图标打开。留在这个网页里记的东西，过一阵可能会被 Safari 清掉，也不会带到桌面版里。</p></div>` : ''}
+      ${homeTip()}
       ${backupTip()}
-      ${hasDemo ? `<div class="demo tip"><p>现在放的是示例，随便点着玩。</p><button data-act="clearDemo">清空示例</button></div>` : ''}
+      ${demoTip()}
       ${parts.length ? `<button class="card note" data-go="remind">${icon('bell')}<span><b>${parts.map(p => `${p[0]}件${p[1]}`).join('，')}</b><span class="soft">点开看看</span></span></button>` : ''}
       ${boxes ? '' : `<div class="empty"><h2>家里还没有盒子</h2><p class="soft">先做一个，比如“浴室”或“厨房”。也可以直接点“收进来”。</p><button class="solid big" data-act="newBox">${icon('plus')}做第一个盒子</button></div>`}<div class="boxes" ${boxes ? '' : 'hidden'}>${boxes}<button class="new" data-act="newBox"><span>${icon('plus')}新盒子</span></button></div></div>`;
     if (finding) found();
   }
+  const sorted = b => inBox(b.id).sort((p, q) => alertsOf(q).length - alertsOf(p).length || q.created - p.created);
   function pageBox(b) {
-    const xs = inBox(b.id).sort((p, q) => alertsOf(q).length - alertsOf(p).length || q.created - p.created);
+    const xs = sorted(b);
     view.innerHTML = `<header class="top"><button class="bare" data-act="back" aria-label="返回">${icon('back')}</button><h1>${esc(b.name)}</h1><button class="bare" data-act="editBox" data-id="${b.id}" aria-label="改名或删除盒子">${icon('pencil')}</button></header>
       ${xs.length ? `<div class="list">${xs.map(x => row(x)).join('')}</div>` : `<div class="empty">${svg('peek_' + state.set.cat)}<h2>盒子空着，${who()}先住下了</h2><p class="soft">放点东西进来，它就会让位。</p><button class="solid" data-act="add" data-box="${b.id}">${icon('plus')}放第一件东西</button></div>`}`;
   }
@@ -180,18 +184,22 @@
     return `<p>你填的用完日期是<b>${showDate(p.out)}</b>（${inDays(daysTo(p.out))}）。</p><p class="soft">${x.log.length < 2 ? '同一件东西用完两次以上，就会自动推算。' : '记录之间隔得太近，还推算不出来。'}现在先按你填的算。</p>
       <button class="wide" style="margin-top:10px" data-act="manual" data-id="${x.id}">${icon('bell')}改日期</button>`;
   }
+  function itemMore(x) {
+    const log = L.newestFirst(x.log);
+    return `${L.predict(x) || L.usagePace(x) ? `${rule()}<section><div class="sec"><h2>什么时候用完</h2></div><div class="grp pad">${paceHtml(x)}</div></section>` : ''}
+      ${x.links.length ? `${rule()}<section><div class="sec"><h2>比价</h2><button data-act="addLink" data-id="${x.id}">${icon('plus')}加链接</button></div>${compareHtml(x)}</section>` : ''}
+      ${log.length ? `${rule()}<section><div class="sec"><h2>用完记录</h2><button data-act="undo" data-id="${x.id}">${icon('undo')}撤销上次</button></div><ul class="hist num">${log.map(e => `<li><span>${showDate(e.date)}${e.start ? `<span class="soft">，用了${L.daysBetween(e.start, e.date)}天</span>` : ''}</span><button class="bare" data-act="moveLog" data-id="${x.id}" data-log="${e.id}" aria-label="改这条记录的日期">${icon('pencil')}</button></li>`).join('')}</ul></section>` : ''}`;
+  }
+  const itemButtons = x => `<div class="act"><div>${x.qty > 0 ? `<button class="solid big wide" data-act="used" data-id="${x.id}">用完了</button><button data-act="restock" data-id="${x.id}" style="white-space:nowrap">${icon('bag')}又买了</button>` : `<button class="solid big wide" data-act="restock" data-id="${x.id}">${icon('bag')}买回来了</button>`}</div></div>`;
   function pageItem(x) {
     const f = [['规格', x.spec], ['价格', x.price == null ? '' : L.money(x.price, x.cur)], ['购买日', showDate(x.buyDate)], ['开始使用', showDate(x.startDate)],
       ['到期日', x.expDate ? `${showDate(x.expDate)}（${inDays(daysTo(x.expDate))}）` : ''], ['收纳盒', boxOf(x.boxId)?.name]].filter(p => p[1] !== '' && p[1] != null);
-    const log = L.newestFirst(x.log);
     view.innerHTML = `<header class="top"><button class="bare" data-act="back" aria-label="返回">${icon('back')}</button><h1>${esc(x.name)}</h1><button class="bare" data-act="edit" data-id="${x.id}" aria-label="编辑">${icon('pencil')}</button><button class="bare" data-act="del" data-id="${x.id}" aria-label="删除">${icon('trash')}</button></header>
       ${x.photo ? `<button class="ph pic" data-act="view" data-id="${x.id}" aria-label="放大看照片"><span class="fit" style="--r:${ratios.get(x.photo) || 1.16}"><img data-photo="${esc(x.photo)}" data-name="${esc(x.name.slice(0, 6))}" alt=""></span></button>` : ''}<div class="tags" style="margin-top:14px">${tags(x)}</div>
       <dl class="info num"><div class="left"><div><dt>剩余数量</dt><dd>${x.qty}</dd></div>${canPutBack(x) ? `<button data-act="putBack" data-id="${x.id}" aria-label="撤销刚才的减少">${icon('undo')}撤销</button>` : ''}<button data-act="reduce" data-id="${x.id}" aria-label="手动减少一份" ${x.qty > 0 ? '' : 'disabled'}>− 减1</button></div>${f.map(p => `<div><dt>${p[0]}</dt><dd>${esc(p[1])}</dd></div>`).join('')}${x.place ? `<div class="memo"><dt>备注</dt><dd>${esc(x.place)}</dd></div>` : ''}</dl>
       ${x.rebuy === 'want' ? `<div class="tip row" style="margin:16px 0 0"><span class="grow">已经放进“该买了”。</span><button data-act="noBuy" data-id="${x.id}">不买了</button></div>` : ''}
-      ${L.predict(x) || L.usagePace(x) ? `${rule()}<section><div class="sec"><h2>什么时候用完</h2></div>${paceHtml(x)}</section>` : ''}
-      ${x.links.length ? `${rule()}<section><div class="sec"><h2>比价</h2><button data-act="addLink" data-id="${x.id}">${icon('plus')}加链接</button></div>${compareHtml(x)}</section>` : ''}
-      ${log.length ? `${rule()}<section><div class="sec"><h2>用完记录</h2><button data-act="undo" data-id="${x.id}">${icon('undo')}撤销上次</button></div><ul class="hist num">${log.map(e => `<li><span>${showDate(e.date)}${e.start ? `<span class="soft">，用了${L.daysBetween(e.start, e.date)}天</span>` : ''}</span><button class="bare" data-act="moveLog" data-id="${x.id}" data-log="${e.id}" aria-label="改这条记录的日期">${icon('pencil')}</button></li>`).join('')}</ul></section>` : ''}
-      <div class="act"><div>${x.qty > 0 ? `<button class="solid big wide" data-act="used" data-id="${x.id}">用完了</button><button data-act="restock" data-id="${x.id}" style="white-space:nowrap">${icon('bag')}又买了</button>` : `<button class="solid big wide" data-act="restock" data-id="${x.id}">${icon('bag')}买回来了</button>`}</div></div>`;
+      ${itemMore(x)}
+      ${itemButtons(x)}`;
   }
   function pageRemind() {
     const G = [['该买了', ['buy', 'out']], ['已经过期', ['expired']], ['快过期', ['expiring']], ['快用完', ['low']]];
@@ -203,15 +211,29 @@
       <p class="soft" style="margin-top:22px">提前${state.set.low}天提醒快用完，提前${state.set.exp}天提醒快过期。可以在设置里改。</p>${native && !notifyOn() ? `<button class="wide" style="margin-top:12px" data-act="notifyOn">${icon('bell')}打开手机通知</button>` : ''}`;
   }
   const opts = (list, v) => list.map(n => `<option value="${n}" ${n === v ? 'selected' : ''}>提前${n}天</option>`).join('');
+  const withCur = (l, v) => l.includes(v) ? l : [...l, v].sort((a, b) => a - b);
+  const days = k => opts(withCur(k === 'low' ? [3, 7, 14, 30] : [3, 7, 14, 30, 60], state.set[k]), state.set[k]);
+  const keep = () => native ? '东西和照片只存在这台手机里。卸载或换手机前，先导出一份。' : onHome ? '东西和照片只存在这台手机里。删掉桌面图标、清除网站数据或换手机前，先导出一份。' : '东西和照片只存在这台设备的浏览器里。清除浏览数据或换手机前，先导出一份。';
+  const lookButtons = (on, act = '') => Object.entries(LOOKS).map(([k, v]) => `<button ${act && `data-act="${act}"`} data-v="${k}" aria-pressed="${k === on}"><i${v[2] === '' ? '' : ` style="background:${v[2] || v[1]}"`}></i>${v[0]}</button>`).join('');
+  const catButtons = (act = '') => Object.entries(CATS).map(([k, n]) => `<button ${act && `data-act="${act}"`} data-v="${k}" aria-pressed="${k === state.set.cat}">${svg('big_' + k, '-10 -10 532 532')}${n}</button>`).join('');
   function pageSet() {
-    const s = state.set, withCur = (l, v) => l.includes(v) ? l : [...l, v].sort((a, b) => a - b);
-    view.innerHTML = `<h1>设置</h1>${rule()}<h2 style="margin-bottom:10px">外观</h2><div class="looks">${Object.entries(LOOKS).map(([k, v]) => `<button data-act="look" data-v="${k}" aria-pressed="${k === s.theme}"><i${v[2] === '' ? '' : ` style="background:${v[2] || v[1]}"`}></i>${v[0]}</button>`).join('')}</div>
-      ${rule()}<h2 style="margin-bottom:10px">管家</h2><div class="cats">${Object.entries(CATS).map(([k, n]) => `<button data-act="cat" data-v="${k}" aria-pressed="${k === s.cat}">${svg('big_' + k, '-10 -10 532 532')}${n}</button>`).join('')}</div>
-      ${rule()}<h2 style="margin-bottom:10px">提醒</h2><div class="two"><label>快用完<select id="low">${opts(withCur([3, 7, 14, 30], s.low), s.low)}</select></label><label>快过期<select id="exp">${opts(withCur([3, 7, 14, 30, 60], s.exp), s.exp)}</select></label></div>
+    const s = state.set;
+    view.innerHTML = `<h1>设置</h1>${rule()}<h2 style="margin-bottom:10px">外观</h2><div class="looks">${lookButtons(s.theme, 'look')}</div>
+      ${rule()}<h2 style="margin-bottom:10px">管家</h2><div class="cats">${catButtons('cat')}</div>
+      ${rule()}<h2 style="margin-bottom:10px">提醒</h2><div class="two"><label>快用完<select id="low">${days('low')}</select></label><label>快过期<select id="exp">${days('exp')}</select></label></div>
       ${native ? `<div class="stack" style="margin-top:12px">${notifyOn() ? `<label>每天几点提醒<select id="hour">${[7, 8, 9, 12, 18, 20, 21].map(n => `<option value="${n}" ${n === native.notifyHour() ? 'selected' : ''}>${n}点左右</option>`).join('')}</select></label><button class="wide" data-act="notifyTest">${icon('bell')}发一条试试</button><button class="wide" data-act="notifyOff">关掉手机通知</button>` : `<button class="wide solid" data-act="notifyOn">${icon('bell')}打开手机通知</button><p class="soft">不打开 app 也能收到提醒，一天最多一条。</p>`}</div>` : ''}
-      ${rule()}<h2 style="margin-bottom:10px">备份</h2><p class="soft" style="margin-bottom:12px">${native ? '东西和照片只存在这台手机里。卸载或换手机前，先导出一份。' : onHome ? '东西和照片只存在这台手机里。删掉桌面图标、清除网站数据或换手机前，先导出一份。' : '东西和照片只存在这台设备的浏览器里。清除浏览数据或换手机前，先导出一份。'}</p><div class="stack"><button class="wide" data-act="export">${icon('down')}导出备份（含照片）</button><span class="btn wide file">${icon('up')}导入备份<input type="file" id="importFile" aria-label="选择备份文件"></span></div><p class="soft" style="margin-top:10px">${s.backup ? `上次导出：${showDate(s.backup)}` : '还没有导出过。'}</p>
-      ${state.items.some(x => x.demo) || state.boxes.some(b => b.demo) ? `${rule()}<button class="wide" data-act="clearDemo">${icon('trash')}清空示例</button>` : ''}
+      ${rule()}<h2 style="margin-bottom:10px">备份</h2><p class="soft" style="margin-bottom:12px">${keep()}</p><div class="stack"><button class="wide" data-act="export">${icon('down')}导出备份（含照片）</button><span class="btn wide file">${icon('up')}导入备份<input type="file" id="importFile" aria-label="选择备份文件"></span></div><p class="soft" style="margin-top:10px">${s.backup ? `上次导出：${showDate(s.backup)}` : '还没有导出过。'}</p>
+      ${hasDemo() ? `${rule()}<button class="wide" data-act="clearDemo">${icon('trash')}清空示例</button>` : ''}
       <p class="soft" style="margin-top:26px">没有账号，没有广告，没有统计。${who()}也不会说出去。<br>标题字体：小赖字体；像素字体：缝合像素字体（均为 SIL OFL 1.1）</p>`;
+  }
+
+  // The pages of the hidden look
+  const ios = window.IOS({ esc, photo, state, boxOf, inBox, alertsOf, tags, row, showDate, inDays, daysTo, butler: () => CATS[state.set.cat], front, sorted, homeTip, backupTip, demoTip, hasDemo, days, keep, more: x => itemMore(x), buttons: itemButtons,
+    money: L.money, canPutBack: x => canPutBack(x), ratio: x => ratios.get(x.photo) || 1.16, finding: () => finding, query: () => query });
+  function pageIOS(p, hit) {
+    if (p === 'home' && !state.items.length) endFind();
+    if (p === 'remind') { pageRemind(); view.innerHTML = `${ios.bar('提醒', { big: true })}<div class="pg">${view.innerHTML}</div>`; } else view.innerHTML = (ios.pages[p] || ios.pages.home)(hit);
+    if (finding && $('#found')) found();
   }
 
   /* ---------- routing ---------- */
@@ -224,25 +246,37 @@
     if (p === 'box' && !(hit = boxOf(id)) || p === 'item' && !(hit = itemOf(id))) p = 'home';
     const key = p + (hit ? id : '');
     if (shown && shown !== key) scrolls[shown] = render.y || 0;
-    ({ box: pageBox, item: pageItem, remind: pageRemind, set: pageSet }[p] || pageHome)(hit);
+    const plain = look() === 'native';
+    if (plain) pageIOS(p, hit); else ({ box: pageBox, item: pageItem, remind: pageRemind, set: pageSet }[p] || pageHome)(hit);
     const n = state.items.filter(x => alertsOf(x).length).length, tab = (h, ic, t, c = '') => `<button class="tab" data-go="${h}" ${p === h || h === 'home' && p === 'box' ? 'aria-current="page"' : ''}>${icon(ic)}${t}${c}</button>`;
     dock.hidden = p === 'item';
-    dock.innerHTML = tab('home', 'box', '盒子') + `<button class="solid add" data-act="add" ${p === 'box' ? `data-box="${id}"` : ''}>${icon('plus')}收进来</button>` + tab('remind', 'bell', '提醒', n ? `<em aria-label="${n}件">${n}</em>` : '') + tab('set', 'gear', '设置');
+    dock.innerHTML = plain ? ios.dock(p, n, p === 'box' ? id : '') : tab('home', 'box', '盒子') + `<button class="solid add" data-act="add" ${p === 'box' ? `data-box="${id}"` : ''}>${icon('plus')}收进来</button>` + tab('remind', 'bell', '提醒', n ? `<em aria-label="${n}件">${n}</em>` : '') + tab('set', 'gear', '设置');
     fillPhotos(view);
     // On the input itself: the page may be drawn again while the file picker is open, and a removed input's event reaches no parent
     const file = $('#importFile'); if (file) file.onchange = guard(async () => { const f = file.files[0]; file.value = ''; if (!f) return; running = true; toast('正在读备份…'); try { await importFile(f); } finally { running = false; setTimeout(openShare); } });
     syncNative();
     if (shown !== key) { scrollTo(0, p === 'item' ? 0 : scrolls[key] || 0); shown = key; }
+    rolled();
   }
-  addEventListener('scroll', () => { render.y = scrollY; }, { passive: true });
-  addEventListener('hashchange', () => { moving = false; $$('dialog[open]:not(.stage)').forEach(d => d.close()); render(); setTimeout(openShare); });
+  const rolled = () => document.documentElement.classList.toggle('rolled', scrollY > 40);   // the large title is out of sight
+  addEventListener('scroll', () => { render.y = scrollY; rolled(); }, { passive: true });
+  // Draws the next screen with a movement from css/ios.css, where the browser can
+  function glide(how, draw) {
+    if (!how || !document.startViewTransition || still() || $('dialog[open]')) return draw();
+    const c = document.documentElement.classList, t = document.startViewTransition(draw); c.add(how);
+    t.ready.catch(() => {}); t.finished.catch(() => {}).then(() => c.remove(how));
+  }
+  let step = '';   // push or pop: set by a tap. Going back with a swipe already moves by itself
+  addEventListener('hashchange', () => { moving = false; $$('dialog[open]:not(.stage)').forEach(d => d.close()); const how = look() === 'native' ? step : ''; step = ''; glide(how, render); setTimeout(openShare); });
   let day = L.today();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && day !== L.today()) { day = L.today(); render(); popLater(); } });
 
+  const dark = matchMedia('(prefers-color-scheme:dark)');
+  if (iOS && dark.addEventListener) dark.addEventListener('change', () => { if (look() === 'native') applyLook(); });
   function applyLook() {
-    const r = document.documentElement; r.dataset.look = state.set.theme;
-    try { localStorage.setItem('look', state.set.theme); } catch { /* only saves a flash of cream at the next start */ }
-    $('meta[name=theme-color]').content = LOOKS[state.set.theme][1];
+    const r = document.documentElement; r.dataset.look = look();
+    try { localStorage.setItem('look', look()); } catch { /* only saves a flash of cream at the next start */ }
+    $('meta[name=theme-color]').content = look() === 'native' ? dark.matches ? '#000000' : '#f2f2f7' : LOOKS[state.set.theme][1];
     if (native) { native.setLook(LOOKS[state.set.theme][1], state.set.cat); return; }   // the APK has no web icons
     $('link[rel=icon]').href = $('link[rel=apple-touch-icon]').href = `icons/${state.set.cat}-192.png`;
     const m = $('link[rel=manifest]'); if (m) m.href = `app-${state.set.cat}.webmanifest`;
@@ -660,7 +694,7 @@
   /* ---------- taps ---------- */
   const A = {
     async view({ id }) { const src = await photoUrl(itemOf(id).photo); if (src && !$('.pic.no')) await viewPhoto(src).catch(() => toast('这张照片打不开。')); },
-    back() { const [p, id] = route(), x = p === 'item' && itemOf(id); if (history.state && history.state.inner) history.back(); else go(x ? 'box-' + x.boxId : 'home'); },
+    back() { step = 'pop'; const [p, id] = route(), x = p === 'item' && itemOf(id); if (history.state && history.state.inner) history.back(); else go(x ? 'box-' + x.boxId : 'home'); },
     find() { const on = !finding; endFind(); finding = on; render(); $(on ? '#find' : '.ttl [data-act=find]').focus(); },
     async copyList() {
       const xs = state.items.filter(x => alertsOf(x).some(a => a.type === 'buy' || a.type === 'out')), text = L.shoppingList(xs, L.today());
@@ -718,7 +752,10 @@
       if (v === 'edit' && await linkForm(itemOf(id), l)) render();
       if (v === 'del' && await ask('删除这个链接？', '价格记录会一起删掉。', [['y', '删除'], ['', '取消']])) { const n = copy(itemOf(id)); n.links = n.links.filter(y => y.id !== link); await commitOwn(n); render(); }
     },
-    async look({ v }) { state.set.theme = v; applyLook(); await saveSet(); render(); },
+    async more({ id }) { const a = await ask(itemOf(id).name, '', [['edit', '编辑'], ['del', '删除'], ['', '取消']]); if (a) await A[a]({ id }); },
+    async looks() { const v = await sheet('外观', `<div class="looks">${lookButtons('')}</div>`, pickOne); if (v) await A.look({ v }); },
+    async cats() { const v = await sheet('管家', `<div class="cats">${catButtons()}</div>`, pickOne); if (v) await A.cat({ v }); },
+    async look({ v }) { state.set.ios = false; state.set.theme = v; applyLook(); await saveSet(); render(); },
     async cat({ v }) { state.set.cat = v; lineNo = 0; applyLook(); await saveSet(); render(); },
     async notifyOn() {
       const ok = await new Promise(r => { window.appPermission = r; native.askNotify(); });
@@ -737,8 +774,28 @@
     }
   };
   let running = false;
+  // The surprise: "设置" held for two seconds on an iPhone, there and back
+  let holding = 0, held = false;
+  if (iOS) {
+    let from; const stop = () => { clearTimeout(holding); holding = 0; };
+    dock.addEventListener('pointerdown', e => {
+      stop(); if (!e.isPrimary || e.button || !e.target.closest('[data-go=set]')) return;
+      from = { x: e.clientX, y: e.clientY };
+      holding = setTimeout(guard(async () => {
+        holding = 0; if (!ready || running || $('dialog[open]')) return;
+        held = true; state.set.ios = !state.set.ios; const first = !state.set.met; state.set.met = true;
+        glide('melt', () => { applyLook(); render(); }); if (first) toast('这都能发现吗？', 1000);
+        await saveSet();
+      }), 2000);
+    });
+    document.addEventListener('pointerdown', () => { held = false; }, true);
+    document.addEventListener('pointermove', e => { if (holding && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 14) stop(); });
+    ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, stop));
+    dock.addEventListener('contextmenu', e => e.preventDefault());
+  }
   document.addEventListener('click', async e => {
-    const g = e.target.closest('[data-go]'); if (g) { if (g.closest('#dock') || !query.trim()) endFind(); if (g.dataset.go === 'home' && route()[0] === 'home') render(); location.hash = g.dataset.go; history.replaceState({ inner: true }, ''); return; }
+    if (held) { held = false; return; }   // the finger that just changed the look
+    const g = e.target.closest('[data-go]'); if (g) { step = g.closest('#dock') ? '' : 'push'; if (g.closest('#dock') || !query.trim()) endFind(); if (g.dataset.go === 'home' && route()[0] === 'home') render(); location.hash = g.dataset.go; history.replaceState({ inner: true }, ''); return; }
     const b = e.target.closest('#view [data-act], #dock [data-act]'); if (!b || running) return;
     running = true; try { await guard(A[b.dataset.act])(b.dataset); } finally { running = false; setTimeout(openShare); }
   });
