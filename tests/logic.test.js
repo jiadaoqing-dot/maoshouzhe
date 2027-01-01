@@ -124,6 +124,11 @@ test('backup: broken photos and odd settings', () => {
   const b = L.readBackup(JSON.stringify({ app: 'home-stash', version: 1, settings: { low: 3.5, exp: 1e9 }, boxes: [{ id: 'b', name: 'x' }], items: [{ id: 'i', boxId: 'b', name: 'n', photo: 'p', qty: 1e6 }], photos: [{ id: 'p', data: 'data:image/jpeg;base64,AAAAA' }, { id: 'q', data: 'data:image/jpeg;base64,AAA=' }] }));
   eq([b.photos.map(p => p.id), b.items[0].photo, b.items[0].qty, b.settings.low, b.settings.exp], [['q'], '', 9999, 4, 365]);
 });
+test('backup: every look the settings offer comes back', () => {
+  const app = require('node:fs').readFileSync(__dirname + '/../js/app.js', 'utf8'), looks = [...app.split('const LOOKS = {')[1].split('};')[0].matchAll(/(\w+): \['/g)].map(m => m[1]);
+  ok(looks.length >= 7, looks.join());
+  for (const theme of looks) eq(L.readBackup(JSON.stringify({ app: 'home-stash', version: 1, settings: { theme }, boxes: [], items: [], photos: [] })).settings.theme, theme);
+});
 test('merge keeps both sides', () => {
   let k = 0; const uid = () => 'new' + ++k, box = (id, name, o) => ({ id, name, order: 0, look: 0, demo: false, ...o }), P = 'data:image/jpeg;base64,AAA=';
   const mine = { boxes: [box('b1', '厨房')], items: [item({ id: 'x', boxId: 'b1', name: '米', qty: 5, photo: 'p1' }), item({ id: 's', boxId: 'b1', name: '盐', photo: '' }), item({ id: 'demo-i1', boxId: 'b1', name: '例', demo: true, photo: 'demo-p' })] };

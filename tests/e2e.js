@@ -358,6 +358,31 @@ let fails = 0;
       await h.p.evaluate(xs => { const o = window.makeDemo(Logic).items[7]; return DB.write(s => xs.forEach((x, i) => s.items.put({ ...JSON.parse(JSON.stringify(o)), id: 'own' + i, photo: '', place: '', spec: '', qty: 1, price: null, buyDate: '', startDate: '', expDate: '', manualDate: '', rebuy: '', log: [], links: [], demo: false, created: +new Date('2027-01-01'), ...x }))); }, xs);
       if (hash) await h.go(hash.slice(1)); await h.p.reload(); await h.p.waitForSelector(hash ? '#low' : '.bx');
     }))),
+    // Every look offered in the settings: picked there, kept after a restart, and the main steps still work and fit the screen
+    ...['cream', 'pink', 'matcha', 'night', 'journal', 'pixel', 'clean'].map(look => T('look: ' + look, async h => {
+      const fits = async where => { assert(await h.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'wider than the screen: ' + where); await h.shot(`look-${look}-${where}`); };
+      // something to tap must be what is found at its own middle
+      const reach = s => h.p.locator(s).first().evaluate(e => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.width >= 40 && r.height >= 40 && e.contains(at); });
+      // words and numbers can be told apart from what is behind them
+      const readable = async where => { const bad = await h.p.evaluate(() => {
+        const rgb = c => c.match(/[\d.]+/g).map(Number), lum = c => { const [r, g, b] = c.slice(0, 3).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+        const behind = e => { for (; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c[3] !== 0 && (c.length < 4 || c[3] > .5)) return c; } return rgb(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().replace(/^#(..)(..)(..)$/, (m, ...x) => x.slice(0, 3).map(h => parseInt(h, 16)).join())); };
+        return [...document.querySelectorAll('h1,h2,h3,p,b,dt,dd,button,label,.soft,.tag,input,select')].filter(e => e.offsetParent && !e.disabled && getComputedStyle(e).textShadow === 'none' /* outlined letters stand out by their outline */ && (e.matches('input:not([type=file]),select,textarea') || [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim())))
+          .map(e => { const a = lum(rgb(getComputedStyle(e).color)), b = lum(behind(e)); return [(Math.max(a, b) + .05) / (Math.min(a, b) + .05), e.textContent.trim().slice(0, 12)]; }).filter(x => x[0] < 3);
+      }); assert.equal(bad.length, 0, 'hard to read: ' + where + ' ' + JSON.stringify(bad)); };
+      await h.go('set'); await h.tap(`[data-act=look][data-v=${look}]`); await h.p.waitForSelector(`html[data-look=${look}] [data-v=${look}][aria-pressed=true]`); await fits('set'); await readable('set');
+      await h.p.reload(); await h.p.waitForSelector(`html[data-look=${look}] #low`); await h.go('home'); await h.p.waitForSelector('.bx'); await fits('home'); await readable('home');
+      assert(await reach('.bx'), 'box'); assert(await reach('nav .add'), 'add'); assert(await reach('.ttl [data-act=find]'), 'search');
+      assert.equal(await h.p.locator('path[shape-rendering=crispEdges]').count() > 0, look === 'pixel');
+      assert.equal(await h.p.evaluate(() => getComputedStyle(document.querySelector('.hero .cat svg')).display !== 'none' && document.querySelector('.hero .cat svg').getBBox().width > 100), true);
+      await h.tap('.bx'); await h.p.waitForSelector('.it'); await fits('box'); await readable('box');
+      await h.go('item-demo-i3'); await h.p.waitForSelector('.lk'); await fits('item'); await readable('item'); assert(await reach('[data-act=used]'), 'used up');
+      await h.tap('[data-act=edit]'); await h.p.waitForSelector('#f-name'); await fits('form'); await readable('form'); await h.btn('关闭');
+      await h.go('item-demo-i5'); await h.btn('用完了'); await h.p.waitForSelector('#u-date'); await fits('used'); await readable('used'); await h.btn('点错了，撤销'); await h.has('又叼回来了'); assert.equal((await h.item('牛奶')).qty, 2);
+      await h.go('remind'); await h.p.waitForSelector('.it'); await fits('remind'); await readable('remind');
+      await h.go('home'); await h.find('找不到的东西'); await h.has('没找到'); await fits('nothing-found'); await h.btn('关闭搜索');
+      await h.btn('新盒子'); await h.p.fill('#b-name', '一个名字比较长的新盒子'); await h.btn('好了'); await h.p.waitForFunction(() => document.querySelectorAll('.bx').length === 4); await h.p.locator('.bx').last().scrollIntoViewIfNeeded(); await fits('empty-box');
+    })),
     T('back key', async h => { await h.tap('.bx'); await h.tap('.it'); await h.p.waitForSelector('.act'); await h.btn('返回'); await h.p.waitForSelector('.list'); await h.btn('返回'); await h.p.waitForSelector('.bx'); await h.go('item-demo-i1'); await h.p.reload(); await h.p.waitForSelector('.act'); await h.p.goBack(); await h.p.waitForSelector('.bx'); })
   ]);
   await T('works without a network', async h => {

@@ -398,7 +398,7 @@
       items.forEach(x => { x.boxId = x.boxId || b.id; });
     }
     const s = j.settings || {};
-    return { boxes, items, photos, settings: { theme: ['cream', 'pink', 'matcha'].includes(s.theme) ? s.theme : 'cream', cat: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].includes(s.cat) ? s.cat : 'b', low: days(s.low, 7), exp: days(s.exp, 14), cur: currency(s.cur) }, exported: date(j.exported) };
+    return { boxes, items, photos, settings: { theme: ['cream', 'pink', 'matcha', 'night', 'journal', 'pixel', 'clean'].includes(s.theme) ? s.theme : 'cream', cat: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].includes(s.cat) ? s.cat : 'b', low: days(s.low, 7), exp: days(s.exp, 14), cur: currency(s.cur) }, exported: date(j.exported) };
   }
 
   // Versions before 1.3.0 would read foreign prices as yuan. Version 2 makes them ask for an update instead
