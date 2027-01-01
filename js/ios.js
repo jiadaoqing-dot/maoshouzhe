@@ -1,6 +1,6 @@
-// The hidden look: holding "设置" for two seconds on an iPhone makes the app look like one that came with the phone.
+// The hidden looks: holding "设置" for two seconds makes the app look like one that came with the phone. iPhone: css/ios.css. Android (h.md): the same pages, dressed by css/material.css.
 // Only the pages are different here; what they do is in app.js. Icons are drawn for this app (SF Symbols may not be used on the web).
-window.IOS = (() => {
+window.IOS = (() => {   // the name is from when only the iPhone had one
   'use strict';
   const P = {
     box: '<path d="M4 8.2 12 4l8 4.2v7.9L12 20l-8-3.9z"/><path d="M4 8.2l8 4 8-4M12 12.2V20"/>',
@@ -35,7 +35,7 @@ window.IOS = (() => {
           return `<button class="tile" data-go="box-${b.id}" aria-label="${esc(b.name)}，${xs.length}件${warn ? `，${warn}件要留意` : ''}"><span class="ps" data-n="${show.length}">${show.map(x => photo(x)).join('') || icon('box')}</span><b>${esc(b.name)}</b><span class="sub num">${xs.length ? `${xs.length}件` : '空的'}${warn ? `<i>${warn}件留意</i>` : ''}</span></button>`;
         }).join('');
         return `${bar('猫收着', { big: true })}<div class="pg"><h1>猫收着</h1>
-          ${h.finding() ? `<div class="find">${icon('search')}<input id="find" type="search" enterkeyhint="search" autocomplete="off" maxlength="60" aria-label="找东西" placeholder="找东西" value="${esc(h.query())}"><button class="bare" data-act="find" aria-label="关闭搜索">取消</button></div>` : state.items.length ? `<div class="ttl"><button class="field" data-act="find" aria-label="找东西">${icon('search')}找东西</button></div>` : ''}<div id="found" hidden></div><div id="rest">
+          ${h.finding() ? `<div class="find">${icon('search')}<input id="find" type="search" enterkeyhint="search" autocomplete="off" maxlength="60" aria-label="找东西" placeholder="找东西" value="${esc(h.query())}"><button class="bare" data-act="find" aria-label="关闭搜索">${h.md ? icon('close') : '取消'}</button></div>` : state.items.length ? `<div class="ttl"><button class="field" data-act="find" aria-label="找东西">${icon('search')}找东西</button></div>` : ''}<div id="found" hidden></div><div id="rest">
           ${h.homeTip()}${h.backupTip()}${h.demoTip()}
           ${state.items.length ? `<div class="stats${gone ? ' four' : ''}">${stat('hour', 'orange', n('low'), '快用完')}${stat('cal', 'red', n('expiring'), '快过期')}${gone ? stat('clock', 'gray', gone, '已过期') : ''}${stat('bag', 'blue', n('buy', 'out'), '该买了')}</div>` : ''}
           ${tiles ? '<h2>我的盒子</h2>' : '<div class="empty"><h2>家里还没有盒子</h2><p class="soft">先做一个，比如“浴室”或“厨房”。也可以直接点右下角的加号。</p></div>'}<div class="tiles">${tiles}<button class="tile add-t" data-act="newBox">${icon('plus')}<span>新盒子</span></button></div></div></div>`;
@@ -66,7 +66,7 @@ window.IOS = (() => {
       }
     };
     const dock = (p, n, box) => { const tab = (to, ic, t, c = '') => `<button class="tab" data-go="${to}" ${p === to || to === 'home' && p === 'box' ? 'aria-current="page"' : ''}>${icon(ic)}${t}${c}</button>`;
-      return `<div class="tabs">${tab('home', 'box', '盒子')}${tab('remind', 'bell', '提醒', n ? `<em aria-label="${n}件">${n}</em>` : '')}${tab('set', 'gear', '设置')}</div><button class="round add" data-act="add" aria-label="收进来" ${box ? `data-box="${box}"` : ''}>${icon('plus')}</button>`; };
+      return `<div class="tabs">${tab('home', 'box', '盒子')}${tab('remind', 'bell', '提醒', n ? `<em aria-label="${n}件">${n}</em>` : '')}${tab('set', 'gear', '设置')}</div><button class="round add" data-act="add" aria-label="收进来" ${box ? `data-box="${box}"` : ''}>${icon('plus')}${h.md ? '<span>收进来</span>' : ''}</button>`; };
     return { pages, dock, bar, icon, has };
   };
 })();

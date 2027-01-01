@@ -1,0 +1,67 @@
+/* The hidden Android look, as on a Pixel phone: Material 3 (data-look=material; "pixel" is the pixel-art look), on top of the pages and rules shared with the iPhone one (css/ios.css).
+   --md-*: the colours. app.js replaces them with the wallpaper's on Android 12 up; data-dark: the phone is dark. */
+:root[data-look=material]{--md-primary:#3f5f90;--md-on-primary:#fff;--md-primary-c:#d6e3ff;--md-on-primary-c:#001b3d;--md-secondary-c:#dae2f9;--md-on-secondary-c:#131c2c;--md-tertiary-c:#fbd7fc;--md-on-tertiary-c:#29132e;--md-surface:#eeedf4;--md-surface-c:#fdfbff;--md-surface-ch:#e0e2ec;--md-on-surface:#1a1b20;--md-on-surface-v:#44474e;--md-outline:#c4c6d0;--warn:#ba1a1a;--good:#1c6b35;--ot:#8a4f00;--sh:#0003;color-scheme:light}
+:root[data-look=material][data-dark]{--md-primary:#a8c8ff;--md-on-primary:#07305f;--md-primary-c:#264777;--md-on-primary-c:#d6e3ff;--md-secondary-c:#3e4759;--md-on-secondary-c:#dae2f9;--md-tertiary-c:#583e5b;--md-on-tertiary-c:#fbd7fc;--md-surface:#121317;--md-surface-c:#1e1f25;--md-surface-ch:#33353a;--md-on-surface:#e2e2e9;--md-on-surface-v:#c4c6d0;--md-outline:#44474e;--warn:#ffb4ab;--good:#8fd89e;--ot:#ffb86c;--sh:#0008;color-scheme:dark}
+:root[data-look=material]{--bg:var(--md-surface);--paper:var(--md-surface-c);--card:var(--md-surface-c);--field:var(--md-surface-ch);--inside:var(--md-surface-ch);--fill:var(--md-surface-ch);--fill2:var(--md-secondary-c);--ink:var(--md-on-surface);--soft:var(--md-on-surface-v);--line:var(--md-outline);--blue:var(--md-primary);--link:var(--md-primary);--red:var(--warn);--orange:var(--md-tertiary-c);--green:var(--good);--indigo:var(--md-primary-c);--gray:var(--md-surface-ch);--glass:var(--md-surface-c);--edge:transparent}
+/* long-pressing the bar must not select its words */
+.android nav button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+[data-look=material] body{font:16px/1.45 "Google Sans Text","Google Sans",Roboto,system-ui,"Noto Sans SC","Noto Sans CJK SC",sans-serif;letter-spacing:0}
+[data-look=material] h1{font-size:32px;font-weight:400}[data-look=material] h2{font-size:18px;font-weight:500}[data-look=material] h3{font-size:14px;font-weight:600;color:var(--md-primary);margin:24px 8px 8px}
+[data-look=material] :is(button,.btn){border-radius:28px;background:var(--md-secondary-c);color:var(--md-on-secondary-c);font-weight:500;transition:border-radius .2s}
+[data-look=material] button:active:not(:disabled){transform:none}
+[data-look=material] .solid{background:var(--md-primary);color:var(--md-on-primary)}[data-look=material] .solid.danger{background:var(--warn);color:var(--md-surface-c)}
+[data-look=material] .big{border-radius:28px;font:500 16px/1.4 "Google Sans Text",Roboto,system-ui,sans-serif}
+[data-look=material] .ripple{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none}.ripple i{position:absolute;border-radius:50%;background:currentColor;opacity:0;animation:ripple .45s ease-out}
+@keyframes ripple{from{transform:scale(.05);opacity:.18}to{transform:scale(1);opacity:0}}
+/* top bar: flat, the title starts at the left */
+[data-look=material] :is(.round,.tabs,.act .wide~button){-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+[data-look=material] .nbar{grid-template-columns:auto 1fr auto;gap:4px;padding-left:8px;padding-right:8px}
+[data-look=material] .nbar::before{inset:0;background:var(--md-surface)}
+[data-look=material] .nbar .nt{font-size:22px;font-weight:400;text-align:left;padding:0 8px}
+[data-look=material] .nbar>span:empty{width:0}
+[data-look=material] .nbar .round{background:none;width:48px;height:48px;min-height:48px}
+/* home: the search pill, chips, cards */
+[data-look=material] .field{height:56px;min-height:56px;border-radius:28px;background:var(--md-surface-ch);color:var(--md-on-surface-v);gap:14px;padding:0 20px;font-size:16px}
+[data-look=material] .find #find{min-height:56px;border-radius:28px;background:var(--md-surface-ch);padding-left:52px}[data-look=material] .find>.i{left:20px;top:17px}[data-look=material] .find .bare{width:48px;min-width:48px;height:48px;min-height:48px;border-radius:24px;color:var(--ink);background:none}
+[data-look=material] .stats{display:flex;flex-wrap:wrap;gap:8px}
+[data-look=material] .stat{display:flex;align-items:center;gap:6px;min-height:48px;padding:6px 12px 6px 8px;border-radius:14px;background:none;box-shadow:inset 0 0 0 1px var(--md-outline)}[data-look=material] .stat .sq.sq{width:22px;height:22px;background:none;color:var(--md-primary)}[data-look=material] .stat .sq.sq.red{color:var(--warn)}[data-look=material] .stat .sq .ni{width:18px;height:18px}[data-look=material] .stat b{font-size:16px;font-weight:700;order:2}[data-look=material] .stat>span:last-child{font-size:14px;color:var(--ink)}
+[data-look=material] .sq{border-radius:50%;width:36px;height:36px;background:var(--md-primary-c);color:var(--md-on-primary-c)}[data-look=material] .sq:is(.orange,.green){background:var(--md-tertiary-c);color:var(--md-on-tertiary-c)}[data-look=material] .sq:is(.blue,.gray){background:var(--md-secondary-c);color:var(--md-on-secondary-c)}[data-look=material] .sq.red{background:var(--warn);color:var(--md-surface-c)}
+[data-look=material] .tile{border-radius:24px;background:var(--md-surface-c);color:var(--ink)}[data-look=material] .tile:active{border-radius:16px}
+[data-look=material] .add-t{background:none;color:var(--md-primary);box-shadow:inset 0 0 0 1px var(--md-outline)}
+[data-look=material] .tag{border-radius:8px}[data-look=material] :is(.tag.on,.when){background:var(--md-tertiary-c);color:var(--md-on-tertiary-c)}[data-look=material] .when.expired{background:var(--warn);color:var(--md-surface-c)}
+[data-look=material] .tip{border-radius:24px}
+/* lists: separate pieces with a hair between them, round only at the two ends */
+[data-look=material] :is(.list,.grp){display:flex;flex-direction:column;gap:2px;background:none;border-radius:24px;overflow:hidden}[data-look=material] .grp:empty{display:none}
+[data-look=material] .list>.it,[data-look=material] .it.card{background:var(--md-surface-c);border-radius:5px;padding:10px 16px}
+[data-look=material] .line-r{background:var(--md-surface-c);border-radius:5px;min-height:64px}
+[data-look=material] .line-r+.line-r::before,[data-look=material] .it+.it::before,[data-look=material] .it::after,[data-look=material] .line-r.next::after{content:none}
+[data-look=material] :is(.line-r:is(button,.file),.it):active{background:var(--md-surface-ch)}
+[data-look=material] .stepper{background:none;gap:4px}[data-look=material] .stepper button{background:var(--md-secondary-c);border-radius:24px;height:48px;min-height:48px;color:var(--md-on-secondary-c)}[data-look=material] .stepper button:disabled{opacity:.38}
+[data-look=material] .line-r select{color:var(--md-primary)}
+[data-look=material] .card{border-radius:24px}[data-look=material] .lk.best{box-shadow:inset 0 0 0 2px var(--md-primary)}[data-look=material] .lk .tag.on{background:var(--md-primary-c);color:var(--md-on-primary-c)}
+[data-look=material] .act{background:linear-gradient(transparent,var(--bg) 60%)}[data-look=material] .act button{height:56px;border-radius:28px}[data-look=material] .act button:active{border-radius:16px}[data-look=material] .act .wide~button{background:var(--md-secondary-c);color:var(--md-on-secondary-c)}
+/* the bar at the bottom, and the big button above it */
+[data-look=material] nav{background:var(--md-surface-ch);padding:8px 8px calc(8px + var(--sb));max-width:none;pointer-events:auto;justify-content:center;gap:0}
+[data-look=material] .tabs{flex:1;max-width:480px;padding:0;border-radius:0;background:none;justify-content:space-around}
+[data-look=material] nav .tab{flex:1;width:auto;height:58px;min-height:58px;border-radius:16px;font-size:12px;font-weight:500;gap:4px;justify-content:flex-start;color:var(--soft);background:none}
+[data-look=material] nav .tab .i{width:64px;height:32px;padding:4px 20px;border-radius:16px;transition:background .2s}
+[data-look=material] nav .tab[aria-current]{background:none;color:var(--ink);font-weight:700}[data-look=material] nav .tab[aria-current] .i{background:var(--md-secondary-c);color:var(--md-on-secondary-c)}
+[data-look=material] nav .tab em{left:calc(50% + 6px);top:0;background:var(--warn);color:var(--md-surface-c)}
+[data-look=material] nav .add{position:absolute;right:max(16px,50% - 294px);bottom:calc(100% + 16px);width:auto;height:56px;min-height:56px;padding:0 20px 0 16px;border-radius:16px;background:var(--md-primary-c);color:var(--md-on-primary-c);box-shadow:0 3px 10px var(--sh);gap:10px;font-weight:500;font-size:15px}[data-look=material] nav .add::after{content:none}
+[data-look=material] main{padding-bottom:calc(170px + var(--sb))}
+/* snackbar */
+[data-look=material] #toast{left:16px;right:16px;width:auto;max-width:520px;background:var(--md-on-surface);color:var(--md-surface);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 3px 10px var(--sh);border-radius:12px;padding:14px 16px;font-weight:400}
+/* sheets from the bottom with a handle; a plain question is a box in the middle, its answers at the right */
+[data-look=material] dialog:not(.full):not(.stage){border-radius:28px 28px 0 0;background:var(--md-surface);--card:var(--md-surface-c)}
+[data-look=material] dialog .hd1{position:relative;touch-action:none;-webkit-user-select:none;user-select:none;margin-top:-20px;padding-top:24px}[data-look=material] dialog .hd1::before{content:"";position:absolute;top:10px;left:50%;width:32px;height:4px;margin-left:-16px;border-radius:2px;background:var(--soft);opacity:.5}
+[data-look=material] dialog .hd1 h2{font-size:22px;font-weight:400}
+[data-look=material] :is(input:not([type=file]),textarea,dialog select):not(#find){border-radius:8px;border:1px solid var(--soft);background-color:transparent}
+[data-look=material] dialog:has(>.body>.hd1+.stack>[data-v],>.body>p+.stack>[data-v]){margin:auto;width:min(360px,100% - 48px);border-radius:28px;background:var(--md-surface-c)}
+[data-look=material] dialog:has(>.body>.hd1+.stack>[data-v],>.body>p+.stack>[data-v]) .hd1::before{content:none}
+[data-look=material] dialog:has(>.body>.hd1+.stack>[data-v],>.body>p+.stack>[data-v]) .hd1{margin-top:0;padding-top:0}
+[data-look=material] dialog .stack>[data-v]{background:none;color:var(--md-primary);justify-content:flex-end;min-height:48px}[data-look=material] dialog .stack>[data-v].solid{background:var(--md-primary);color:var(--md-on-primary);justify-content:center}[data-look=material] dialog .stack>[data-v].danger{color:var(--warn)}[data-look=material] dialog .stack>[data-v].solid.danger{background:var(--warn);color:var(--md-surface-c)}
+[data-look=material] .full .shut{color:#fff}
+/* going to another page: a short slide while fading, as Android does */
+[data-look=material].push::view-transition-old(root),[data-look=material].push::view-transition-new(root),[data-look=material].pop::view-transition-old(root),[data-look=material].pop::view-transition-new(root){animation-duration:.3s;animation-timing-function:cubic-bezier(.2,0,0,1)}
+[data-look=material].push::view-transition-old(root){animation-name:md-out-left}[data-look=material].push::view-transition-new(root){animation-name:md-in-right}[data-look=material].pop::view-transition-old(root){animation-name:md-out-right;z-index:0}[data-look=material].pop::view-transition-new(root){animation-name:md-in-left}
+@keyframes md-in-right{from{transform:translateX(48px);opacity:0}}@keyframes md-out-left{to{transform:translateX(-48px);opacity:0}}@keyframes md-in-left{from{transform:translateX(-48px);opacity:0}}@keyframes md-out-right{to{transform:translateX(48px);opacity:0}}
