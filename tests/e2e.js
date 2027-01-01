@@ -6,6 +6,27 @@ let down = false;
 const srv = http.createServer((q, r) => { if (down) return q.socket.destroy(); let f = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (/[\\/]$/.test(f)) f += 'index.html'; fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': type[path.extname(f)] || 'text/plain' }); r.end(b); }); });
 const L = require('../js/logic.js');
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
+// Whatever button a finger lands on, nothing inside it moves or changes (the ripple once borrowed other rules' tags, and pushed a label off :last-child)
+const pressed = () => {
+  const seen = b => [...b.querySelectorAll('*')].map(e => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return [e.tagName, c.color, c.fontSize, c.backgroundColor, c.backgroundImage.length, r.x | 0, r.y | 0, r.width | 0, r.height | 0].join(); }).join(';');
+  const bad = []; let rings = 0;
+  for (const b of document.querySelectorAll(document.querySelector('dialog') ? 'dialog button' : 'button')) {
+    const r = b.getBoundingClientRect(); if (!r.width || b.disabled) continue;
+    const was = seen(b); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }));
+    if (seen(b) !== was) bad.push(b.className + ' ' + b.textContent.trim().slice(0, 10));
+    rings += b.getAnimations().length;
+  }
+  return { bad, rings: rings > 0 };
+};
+// Words on buttons and labels can be read: at least 3 to 1 against what is behind them
+const faint = () => {
+  const rgb = c => c.match(/[\d.]+/g).map(Number), lum = c => rgb(c).slice(0, 3).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((n, v, i) => n + v * [.2126, .7152, .0722][i], 0);
+  return [...document.querySelectorAll('button,.btn,.tag,.when,.sq,nav em')].filter(e => e.getBoundingClientRect().width && !e.disabled && e.innerText.trim()).flatMap(e => {
+    let at = e, bg; for (; at; at = at.parentElement) { bg = getComputedStyle(at).backgroundColor; if (!(rgb(bg)[3] < .5)) break; }
+    const a = lum(getComputedStyle(e).color), z = lum(bg), ratio = (Math.max(a, z) + .05) / (Math.min(a, z) + .05);
+    return ratio < 3 ? [`${e.innerText.trim().slice(0, 10)} ${ratio.toFixed(1)}`] : [];
+  });
+};
 let fails = 0;
 (async () => {
   await new Promise(r => srv.listen(0, r)); const base = `http://localhost:${srv.address().port}/`;
@@ -201,20 +222,31 @@ let fails = 0;
       await h.p.evaluate(async () => { const s = await DB.get('meta', 'settings'); await DB.write(t => t.meta.put({ ...s, ios: true, met: true })); }); await h.p.reload(); await h.p.waitForSelector('html[data-look=material] .tile'); await fits('home'); await h.shot('material-home-' + colorScheme);
       // the other looks' styles must not reach it: it once shared a name with the pixel-art look
       assert.deepEqual(await h.p.evaluate(() => [getComputedStyle(document.body).backgroundImage, getComputedStyle(document.querySelector('.tile')).borderStyle]), ['none', 'none']);
-      for (const [to, wait] of [['box-demo-box1', '.it'], ['item-demo-i3', '.act'], ['remind', '.it'], ['set', '#low']]) { await h.go(to); await h.p.waitForSelector(wait); await fits(to); await h.shot(`material-${to.split('-')[0]}-${colorScheme}`); }
+      for (const [to, wait] of [['box-demo-box1', '.it'], ['item-demo-i3', '.act'], ['remind', '.it'], ['set', '#low']]) { await h.go(to); await h.p.waitForSelector(wait); await fits(to); await h.shot(`material-${to.split('-')[0]}-${colorScheme}`); assert.deepEqual(await h.p.evaluate(faint), [], to); }
       await h.tap('[data-act=looks]'); assert.deepEqual(await h.p.locator('dialog .looks button').evaluateAll(a => a.map(b => b.dataset.v).filter(v => ['native', 'material'].includes(v))), []); await h.btn('关闭'); await h.p.waitForFunction(() => !document.querySelector('dialog'));
       await h.go('home'); await h.p.waitForSelector('.tile'); await h.p.locator('[data-act=find]').tap(); await h.p.fill('#find', '电池'); await h.has('找到1件'); await fits('find'); await h.btn('关闭搜索'); await h.p.waitForSelector('.stats');
-      // the ripple, which less motion leaves out (noted as it appears: it is gone in half a second)
-      await h.p.emulateMedia({ reducedMotion: 'no-preference', colorScheme }); await h.p.evaluate(() => { new MutationObserver((_, o) => { if (document.querySelector('#dock .add .ripple')) { window.RIPPLED = true; o.disconnect(); } }).observe(document.querySelector('#dock'), { childList: true, subtree: true }); document.querySelector('#dock .add').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 300, clientY: 700 })); });
-      await h.p.waitForFunction(() => window.RIPPLED && !document.querySelector('.ripple')); await h.p.emulateMedia({ reducedMotion: 'reduce', colorScheme });
-      await h.btn('收进来'); await h.p.waitForSelector('dialog'); await fits('ask'); await h.shot('material-ask-' + colorScheme); await h.btn('自己填'); /* the form is not measured: its number box is narrow at 320px in every look */ await h.p.fill('#f-name', '毛巾'); await h.shot('material-form-' + colorScheme); await h.btn('收好'); await h.has('收好了'); assert(await h.item('毛巾'));
+      // the ripple, which less motion leaves out
+      const press = async where => { await h.p.emulateMedia({ reducedMotion: 'no-preference', colorScheme }); await h.p.waitForTimeout(500); assert.deepEqual(await h.p.evaluate(pressed), { bad: [], rings: true }, where); await h.p.emulateMedia({ reducedMotion: 'reduce', colorScheme }); };
+      await press('home'); await h.go('item-demo-i5'); await h.p.waitForSelector('.act'); await press('item'); await h.go('set'); await h.p.waitForSelector('#low'); await press('set');
+      await h.tap('[data-act=looks]'); await press('looks'); await h.btn('关闭'); await h.p.waitForFunction(() => !document.querySelector('dialog')); await h.go('home'); await h.p.waitForSelector('.stats');
+      await h.btn('收进来'); await h.p.waitForSelector('dialog'); await fits('ask'); await h.shot('material-ask-' + colorScheme); await h.btn('自己填'); /* the form is not measured: its number box is narrow at 320px in every look */ await h.p.fill('#f-name', '毛巾'); await h.shot('material-form-' + colorScheme);
+      // the screen that cuts a photo is black in both
+      await h.p.locator('input[aria-label=从相册选]').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: Buffer.from(await h.p.evaluate(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 900; return c.toDataURL().split(',')[1]; }), 'base64') });
+      await h.p.waitForSelector('#f-prev img[src^=data]'); await h.btn('裁剪'); await h.p.waitForSelector('.frame'); await h.shot('material-crop-' + colorScheme); assert.deepEqual(await h.p.evaluate(faint), [], 'crop'); await h.btn('取消'); await h.p.waitForFunction(() => document.querySelectorAll('dialog').length === 1); await h.btn('收好'); await h.has('收好了'); assert(await h.item('毛巾'));
     }, { colorScheme, viewport: { width: colorScheme === 'dark' ? 320 : 412, height: 840 }, userAgent: ANDROID })),
+    T('hidden Android look in a dark browser: dark before app.js runs', async h => {
+      await h.p.evaluate(() => localStorage.setItem('look', 'material')); await h.p.route('**/js/app.js', r => r.fulfill({ contentType: 'text/javascript', body: '' })); await h.p.reload();
+      assert.equal(await h.p.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(18, 19, 23)');
+    }, { userAgent: ANDROID, colorScheme: 'dark' }),
     T('hidden Android look: the colours of the wallpaper, and dark mode as the phone says', async h => {
       await h.p.addInitScript(() => { window.P = { dark: false, a1_600: '#006a60', a1_200: '#53dbc9', n1_50: '#eef1ef', n1_900: '#191c1b' }; window.MaoNative = { setLook(c) { window.BAR = c; }, setReminders() {}, notifyOn: () => false, notifyHour: () => 9, palette: () => JSON.stringify(P) }; });
       await h.p.evaluate(async () => { const s = await DB.get('meta', 'settings'); await DB.write(t => t.meta.put({ ...s, ios: true, met: true })); }); await h.p.reload(); await h.p.waitForSelector('html[data-look=material] .tile');
       const seen = () => h.p.evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.querySelector('.add-t')).color, window.BAR]);
       assert.deepEqual(await seen(), ['rgb(238, 241, 239)', 'rgb(0, 106, 96)', '#eef1ef']);
       await h.p.evaluate(() => { P.dark = true; appResume(); }); await h.p.waitForFunction(() => document.documentElement.hasAttribute('data-dark')); await h.p.waitForTimeout(400); assert.deepEqual(await seen(), ['rgb(25, 28, 27)', 'rgb(83, 219, 201)', '#191c1b']);
+      // before app.js has run, in the app: dark already, although its web page is never told so by itself
+      await h.p.addInitScript(() => { P.dark = true; }); await h.p.route('**/js/app.js', r => r.fulfill({ contentType: 'text/javascript', body: '' })); await h.p.reload();
+      assert.deepEqual(await h.p.evaluate(() => [document.documentElement.dataset.look, document.documentElement.hasAttribute('data-dark')]), ['material', true]);
     }, { userAgent: ANDROID }),
     T('hidden iPhone look: a tap while a page is still sliding is not lost, and counts once', async h => {
       await h.p.evaluate(async () => { const s = await DB.get('meta', 'settings'); await DB.write(t => t.meta.put({ ...s, ios: true, met: true })); }); await h.p.reload(); await h.p.waitForSelector('.tile'); const cdp = await h.c.newCDPSession(h.p);

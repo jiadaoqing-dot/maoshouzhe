@@ -288,14 +288,13 @@
     const at = document.elementFromPoint(e.clientX, e.clientY), b = at && at.closest('button,a[href]'); if (b && !b.disabled) { b.click(); pressed = true; }
   }, true);
   document.addEventListener('click', e => { if (pressed && e.isTrusted) { pressed = false; e.preventDefault(); e.stopPropagation(); } }, true);   // the browser's own click for the same finger, where there is one
-  // Pixel: a ring spreads from where the finger lands
+  // Pixel: a ring spreads from where the finger lands and fades. It is painted on the button itself: anything put inside a button
+  // would be caught by the rules meant for what is in there
   document.addEventListener('pointerdown', e => {
     const b = look() === 'material' && !still() && e.target.closest('button,.btn,.line-r.file'); if (!b || b.disabled) return;
-    if (getComputedStyle(b).position === 'static') b.style.position = 'relative';
-    const r = b.getBoundingClientRect(), s = document.createElement('i'), c = document.createElement('i'), size = 2 * Math.hypot(r.width, r.height);
-    s.className = 'ripple'; s.setAttribute('aria-hidden', 'true');
-    Object.assign(c.style, { width: size + 'px', height: size + 'px', left: e.clientX - r.left - size / 2 + 'px', top: e.clientY - r.top - size / 2 + 'px' });
-    s.append(c); b.append(s); setTimeout(() => s.remove(), 500);
+    const r = b.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, full = 2 * Math.hypot(r.width, r.height), rgb = getComputedStyle(b).color.match(/[\d.]+/g).slice(0, 3);
+    const steps = [.18, .16, .13, .09, .05, 0];
+    b.animate(steps.map((a, i) => { const d = full * (.1 + .9 * i / (steps.length - 1)); return { backgroundImage: `radial-gradient(closest-side, rgba(${rgb},${a}) 98%, transparent)`, backgroundRepeat: 'no-repeat', backgroundOrigin: 'border-box', backgroundSize: `${d}px ${d}px`, backgroundPosition: `${x - d / 2}px ${y - d / 2}px` }; }), { duration: 450, easing: 'ease-out' });
   });
   let step = '';   // push or pop: set by a tap. Going back with a swipe already moves by itself
   addEventListener('hashchange', () => { moving = false; $$('dialog[open]:not(.stage)').forEach(d => d.close()); const how = hidden() ? step : ''; step = ''; glide(how, render); setTimeout(openShare); });
@@ -310,7 +309,7 @@
   function paint() {
     const r = document.documentElement, on = look() === 'material';
     let p = {}; try { p = on && native && native.palette ? JSON.parse(native.palette()) : {}; } catch (e) { console.warn(e); }
-    const night = on && (p.dark ?? dark.matches); r.toggleAttribute('data-dark', night);
+    const night = on && (p.dark ?? dark.matches); r.toggleAttribute('data-dark', night);   // js/early.js decides the same before the first paint
     for (const [k, v] of Object.entries(ROLES)) { const c = p[v[night ? 1 : 0]]; if (c) r.style.setProperty('--md-' + k, c); else r.style.removeProperty('--md-' + k); }
     return on ? getComputedStyle(r).getPropertyValue('--md-surface').trim() : '';
   }
