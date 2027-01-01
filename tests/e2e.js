@@ -383,6 +383,28 @@ let fails = 0;
       await h.go('home'); await h.find('找不到的东西'); await h.has('没找到'); await fits('nothing-found'); await h.btn('关闭搜索');
       await h.btn('新盒子'); await h.p.fill('#b-name', '一个名字比较长的新盒子'); await h.btn('好了'); await h.p.waitForFunction(() => document.querySelectorAll('.bx').length === 4); await h.p.locator('.bx').last().scrollIntoViewIfNeeded(); await fits('empty-box');
     })),
+    // A box's name and the line under it never lie on each other, whatever the length, look and screen width
+    T('long box names', async h => {
+      const names = ['厨房', '儿童房药箱', '阳台储物柜子', '一个名字比较长的新盒子', '这是一个写满了二十个字的特别长的盒子名称', 'Bathroom cabinet'];
+      await h.p.evaluate(ns => DB.write(s => ns.forEach((name, i) => { s.boxes.put({ id: 'full' + i, name, order: 10 + i, look: i % 3, demo: false }); s.boxes.put({ id: 'none' + i, name, order: 20 + i, look: i % 3, demo: false }); s.items.put({ id: 'in' + i, boxId: 'full' + i, name: '盐', photo: '', place: '', spec: '', qty: 0, price: null, cur: 'CNY', buyDate: '', startDate: '', expDate: '', manualDate: '', rebuy: 'want', log: [], links: [], created: i, demo: false }); })), names);
+      const bad = [];
+      for (const width of [320, 390]) for (const look of ['cream', 'pink', 'matcha', 'night', 'journal', 'pixel', 'clean']) {
+        await h.p.setViewportSize({ width, height: 780 }); await h.p.reload(); await h.p.waitForSelector('.bx');
+        await h.p.evaluate(l => { document.documentElement.dataset.look = l; }, look); await h.p.evaluate(() => document.fonts.ready);
+        bad.push(...await h.p.evaluate(at => [...document.querySelectorAll('.bx[data-go^="box-full"], .bx[data-go^="box-none"]')].flatMap(b => {
+          const name = b.querySelector('.lb .hand'), under = b.querySelector('.lb .soft'), label = b.querySelector('.lb'), line = parseFloat(getComputedStyle(name).lineHeight);
+          // where the layout puts them, not what is seen: some cards lie slightly askew
+          const box = e => ({ left: e.offsetLeft, right: e.offsetLeft + e.offsetWidth, top: e.offsetTop, bottom: e.offsetTop + e.offsetHeight }), n = box(name), u = box(under);
+          const side = n.right <= u.left || u.right <= n.left, why = [];
+          if (!side && n.bottom > u.top + 1) why.push('name over the line under it');
+          if (name.clientHeight < line - 2 || Math.abs(name.clientHeight / line - Math.round(name.clientHeight / line)) > .15) why.push('name cut through a line');
+          if (label.offsetTop + u.bottom > b.offsetHeight + 1) why.push('sticks out below');
+          return why.length ? [`${at} ${name.textContent}: ${why.join(', ')}`] : [];
+        }), `${width} ${look}`));
+        if (width === 390) { await h.p.locator('[data-go="box-none3"]').evaluate(e => e.scrollIntoView({ block: 'center' })); await h.shot('long-names-' + look); }
+      }
+      assert.equal(bad.length, 0, `${bad.length} boxes: ${[...new Set(bad.map(x => x.split(' ').slice(0, 2).join(' ')))].join('; ')} e.g. ${bad[0]}`);
+    }),
     T('back key', async h => { await h.tap('.bx'); await h.tap('.it'); await h.p.waitForSelector('.act'); await h.btn('返回'); await h.p.waitForSelector('.list'); await h.btn('返回'); await h.p.waitForSelector('.bx'); await h.go('item-demo-i1'); await h.p.reload(); await h.p.waitForSelector('.act'); await h.p.goBack(); await h.p.waitForSelector('.bx'); })
   ]);
   await T('works without a network', async h => {
